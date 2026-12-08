@@ -1,0 +1,254 @@
+.registro-pagina {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.registro-pagina .cabecera {
+  flex-shrink: 0;
+}
+
+.registro {
+  display: grid;
+  flex: 1;
+  align-content: safe center;
+  justify-items: center;
+  padding-block: clamp(24px, 5vh, 52px);
+}
+
+.registro-tarjeta {
+  width: min(100%, 520px);
+  min-width: 0;
+  padding: clamp(20px, 5vw, 36px);
+  border: 1px solid #e0e8ed;
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(24 38 56 / 8%);
+}
+
+.registro-volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  margin-bottom: 4px;
+  color: #116db4;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.registro-volver:hover {
+  text-decoration: underline;
+}
+
+.registro-tarjeta h1 {
+  margin: 0 0 8px;
+  font-size: clamp(29px, 5vw, 37px);
+  letter-spacing: -1px;
+}
+
+.registro-subtitulo {
+  margin: 0 0 24px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.registro-tarjeta fieldset {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.registro-campo {
+  display: grid;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+
+.registro-campo label {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.registro-control {
+  position: relative;
+}
+
+.registro-control input {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid #8798a8;
+  border-radius: 9px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.registro-control input:has(+ .registro-visibilidad) {
+  padding-right: 56px;
+}
+
+.registro-control input::placeholder {
+  color: #64748b;
+}
+
+.registro-control input:is(:autofill, :-webkit-autofill) {
+  border-color: #116db4;
+  box-shadow: 0 0 0 1000px #fff inset;
+  -webkit-text-fill-color: #182638;
+  caret-color: #182638;
+}
+
+.registro-control input[data-valido="true"] {
+  border-color: #16704a;
+}
+
+.registro-control input[aria-invalid="true"] {
+  border-color: #a32126;
+}
+
+.registro-pagina :is(a, button, input):focus-visible {
+  outline: 2px solid #116db4;
+  outline-offset: 2px;
+}
+
+.registro-visibilidad {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  display: grid;
+  min-width: 44px;
+  min-height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #475569;
+}
+
+.registro-visibilidad:hover {
+  background: #eef5fb;
+}
+
+.registro-tarjeta .registro-enviar {
+  width: 100%;
+  min-height: 53px;
+  margin-top: 6px;
+  border: 0;
+  background: #116db4;
+  font-size: 15px;
+}
+
+.registro-tarjeta .registro-enviar:hover {
+  background: #0e588f;
+}
+
+.registro-tarjeta .registro-enviar:disabled {
+  background: #416986;
+  transform: none;
+  cursor: wait;
+}
+
+.registro-requisitos {
+  display: grid;
+  gap: 4px;
+  margin: -4px 0 16px;
+  padding: 0;
+  list-style: none;
+  color: #475569;
+  font-size: 13px;
+}
+
+.registro-requisitos li,
+.registro-mensaje-campo p,
+.registro-valido,
+.registro-error,
+.registro-exito {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  line-height: 1.5;
+}
+
+.registro-tarjeta svg {
+  flex-shrink: 0;
+}
+
+.registro-requisitos li > :first-child {
+  display: inline-grid;
+  width: 16px;
+  place-items: center;
+}
+
+.registro-requisitos li[data-cumplido="true"],
+.registro-valido,
+.registro-exito {
+  color: #16704a;
+}
+
+.registro-mensaje-campo p {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.registro-error-campo,
+.registro-error {
+  color: #a32126;
+}
+
+.registro-error,
+.registro-exito {
+  margin: 16px 0;
+  padding: 12px;
+  border-radius: 9px;
+}
+
+.registro-error {
+  border: 1px solid #e5a5a7;
+  background: #fff0ef;
+}
+
+.registro-exito {
+  background: #eaf7ef;
+}
+
+.registro-sesion {
+  margin: 18px 0 0;
+  color: #475569;
+  font-size: 14px;
+  text-align: center;
+}
+
+.registro-solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes registro-giro {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .registro-cargando {
+    animation: registro-giro 0.9s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .registro-tarjeta .registro-enviar {
+    transition: none;
+  }
+
+  .registro-tarjeta .registro-enviar:hover {
+    transform: none;
+  }
+}

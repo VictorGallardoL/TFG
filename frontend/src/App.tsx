@@ -7,6 +7,7 @@ import {
 } from "react-router";
 
 import Inicio from "./pages/Inicio";
+import Registro from "./pages/Registro";
 import PanelLayout from "./components/PanelLayout";
 
 function PaginaProvisional({
@@ -36,6 +37,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Inicio />} />
+        <Route path="/registro" element={<Registro />} />
 
         <Route path="/app" element={<PanelLayout />}>
           <Route
