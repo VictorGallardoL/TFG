@@ -92,37 +92,51 @@ section {
   gap: 35px;
 }
 
-.navegacion a {
+.navegacion a:where(:not(.boton-principal)) {
   color: #64748b;
   font-size: 14px;
   font-weight: 600;
   transition: color 0.2s;
 }
 
-.navegacion a:hover {
+.navegacion a:where(:not(.boton-principal)):hover {
   color: #1d92eb;
 }
 
-/* Botón de acceso a la plataforma */
+.cabecera-inicio .navegacion-cuenta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid #e0e8ed;
+  white-space: nowrap;
+}
 
-.navegacion .nav-acceder {
+.cabecera-inicio .navegacion .nav-iniciar-sesion {
+  font-weight: 700;
+}
+
+.cabecera-inicio .navegacion .nav-crear-cuenta {
+  --fondo-boton-principal: #147ac9;
+  --fondo-boton-principal-hover: #116db4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  padding: 11px 20px;
-  background: #1d92eb;
-  color: #ffffff;
+  min-height: 44px;
+  padding: 10px 16px;
   border-radius: 9px;
   font-size: 13px;
   font-weight: 700;
-  transition: background 0.2s, transform 0.2s;
+  transition: background 0.2s;
 }
 
-.navegacion .nav-acceder:hover {
-  background: #147ac9;
-  color: #ffffff;
-  transform: translateY(-2px);
+.cabecera-inicio .navegacion .nav-crear-cuenta:active {
+  background: #0e588f;
+}
+
+.cabecera-inicio :is(a, button):focus-visible {
+  outline: 2px solid #116db4;
+  outline-offset: 3px;
 }
 
 .boton-menu {
@@ -204,12 +218,12 @@ section {
 }
 
 .boton-principal {
-  background: #1d92eb;
+  background: var(--fondo-boton-principal, #1d92eb);
   color: white;
 }
 
 .boton-principal:hover {
-  background: #147ac9;
+  background: var(--fondo-boton-principal-hover, #147ac9);
 }
 
 .boton-secundario {
@@ -522,6 +536,10 @@ section {
 /* Adaptación */
 
 @media (max-width: 950px) {
+  .cabecera-inicio .navegacion {
+    gap: 16px;
+  }
+
   .hero {
     grid-template-columns: 1fr;
     padding: 65px 0 80px;
@@ -541,33 +559,19 @@ section {
   }
 }
 
-@media (max-width: 650px) {
-  .contenedor {
-    width: calc(100% - 32px);
-  }
-  
-  .navegacion .nav-acceder {
-    margin-top: 8px;
-    width: 100%;
-  }
-  .cabecera-interior {
-    height: 68px;
-  }
-
-  .marca {
-    font-size: 14px;
-  }
-
-  .boton-menu {
+@media (max-width: 730px) {
+  .cabecera-inicio .boton-menu {
     display: block;
   }
 
-  .navegacion {
+  .cabecera-inicio .navegacion {
     display: none;
     position: absolute;
-    top: 68px;
+    top: 100%;
     left: 16px;
     right: 16px;
+    max-height: calc(100dvh - 76px);
+    overflow-y: auto;
     flex-direction: column;
     align-items: stretch;
     gap: 0;
@@ -578,12 +582,39 @@ section {
     box-shadow: 0 12px 32px rgba(0,0,0,0.08);
   }
 
-  .navegacion.abierta {
+  .cabecera-inicio .navegacion.abierta {
     display: flex;
   }
 
-  .navegacion a {
+  .cabecera-inicio .navegacion a {
     padding: 13px;
+  }
+
+  .cabecera-inicio .navegacion-cuenta {
+    display: grid;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 6px 0 0;
+    border-inline-start: 0;
+    border-top: 1px solid #e0e8ed;
+  }
+}
+
+@media (max-width: 650px) {
+  .contenedor {
+    width: calc(100% - 32px);
+  }
+
+  .cabecera-interior {
+    height: 68px;
+  }
+
+  .cabecera-inicio .navegacion {
+    max-height: calc(100dvh - 68px);
+  }
+
+  .marca {
+    font-size: 14px;
   }
 
   .hero {
@@ -629,7 +660,8 @@ section {
 
   .boton,
   .funcionalidad,
-  .navegacion a {
+  .navegacion a,
+  .cabecera-inicio .navegacion .nav-crear-cuenta {
     transition: none;
   }
 }

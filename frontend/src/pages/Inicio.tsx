@@ -59,12 +59,13 @@ const pasos = [
 
 function App() {
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const tabIndexMenu = menuAbierto ? 0 : undefined;
 
   const cerrarMenu = () => setMenuAbierto(false);
 
   return (
     <div className="pagina">
-      <header className="cabecera">
+      <header className="cabecera cabecera-inicio">
         <div className="contenedor cabecera-interior">
           <a className="marca" href="#inicio" onClick={cerrarMenu}>
             <span className="marca-icono">
@@ -72,27 +73,6 @@ function App() {
             </span>
             <span>BMVISION</span>
           </a>
-
-          <nav
-            id="navegacion"
-            className={`navegacion ${menuAbierto ? "abierta" : ""}`}
-            aria-label="Navegación principal"
-          >
-            <a href="#inicio" onClick={cerrarMenu}>Inicio</a>
-            <a href="#funcionalidades" onClick={cerrarMenu}>
-              Funcionalidades
-            </a>
-            <a href="#como-funciona" onClick={cerrarMenu}>
-              Cómo funciona
-            </a>
-            <Link
-              to="/app"
-              className="nav-acceder"
-              onClick={cerrarMenu}
-            >
-              Acceder
-            </Link>
-          </nav>
 
           <button
             className="boton-menu"
@@ -104,6 +84,38 @@ function App() {
           >
             {menuAbierto ? <X size={23} /> : <Menu size={23} />}
           </button>
+
+          <nav
+            id="navegacion"
+            className={`navegacion ${menuAbierto ? "abierta" : ""}`}
+            aria-label="Navegación principal"
+          >
+            <a href="#inicio" tabIndex={tabIndexMenu} onClick={cerrarMenu}>Inicio</a>
+            <a href="#funcionalidades" tabIndex={tabIndexMenu} onClick={cerrarMenu}>
+              Funcionalidades
+            </a>
+            <a href="#como-funciona" tabIndex={tabIndexMenu} onClick={cerrarMenu}>
+              Cómo funciona
+            </a>
+            <div className="navegacion-cuenta">
+              <Link
+                to="/app"
+                className="nav-iniciar-sesion"
+                tabIndex={tabIndexMenu}
+                onClick={cerrarMenu}
+              >
+                Iniciar sesión
+              </Link>
+              <Link
+                to="/registro"
+                className="boton-principal nav-crear-cuenta"
+                tabIndex={tabIndexMenu}
+                onClick={cerrarMenu}
+              >
+                Crear cuenta
+              </Link>
+            </div>
+          </nav>
         </div>
       </header>
 
