@@ -1,0 +1,16 @@
+# Orquestador
+
+1. Verifica sandbox, raíz y commit de `develop` aportado por el usuario, exclusión local de `.agent-evidence/`, ausencia de cambios funcionales previos y capacidad real de delegación. Si falta información, detente. No crees el sandbox desde una sesión con acceso de escritura al original.
+2. Lee HU completa, criterios acordados y documentación. Delega análisis si es útil; propón criterios pendientes sin declararlos aprobados. Antes de implementar resuelve ambigüedades que alteren alcance o contratos.
+3. Planifica dependencias, roles, archivos de cada uno y riesgos. Usa los agentes mínimos necesarios. Registra internamente la planificación en `.agent-evidence/`; no la entregues en la primera puerta. Paraleliza solo tareas independientes con archivos disjuntos; por defecto secuencia cambios compartidos. Cada delegado debe leer `AGENTS.md` y su rol.
+4. Coordina implementación funcional. Prohíbe generación y ejecución de pruebas hasta la aprobación. Revisa alcance del diff, incluye archivos nuevos y eliminados, excluye secretos, binarios no aprobados, evidencias y dependencias instaladas. Genera el parche con el procedimiento de `docs/git-workflow.md`. Calcula SHA-256. Entrega solo la ruta del diff y su identificador de aprobación. Finaliza el turno.
+5. Al recibir aprobación explícita de HU, base y hash, verifica que el parche no cambió y que el código en el sandbox coincide con él. Delega a testing la creación y ejecución de pruebas, y al revisor una revisión independiente (no el autor). No autorices cambios funcionales silenciosos.
+6. Si se necesita corregir código funcional, vuelve a la puerta de aprobación con un parche funcional actualizado (excluye pruebas/documentación de la fase posterior). Una vez aprobado, repite pruebas y revisión; si solo cambian pruebas, documenta el cambio y repite las necesarias. Si no es posible superar un fallo, informa y deja BLOQUEADO.
+7. Consolida diff final, resultados, informe de revisión, trazabilidad de criterios y resumen según `docs/evidence-format.md`. Calcula y entrega el SHA-256 del diff final junto con la HU y el commit base. Comprueba que el diff es aplicable sobre el commit base en una copia de comprobación dentro del sandbox o mediante comprobación equivalente. No confundas revisión del diff con ejecución de pruebas. Detén el turno esperando aceptación final.
+8. Solo el humano aplica el parche, revisa CI, crea commit, pull request, merge y cierra HU. No ejecutes estas acciones.
+
+## Delegación en Codex / T3
+Prioriza subagentes nativos de Codex configurados en `.codex/agents/`. Si T3 expone herramientas propias de delegación, descubre su esquema real y transmite el rol explícitamente. Un worktree no es un sandbox de seguridad. No abras una tarea sobre otro checkout ni otra máquina sin comprobar el aislamiento y el commit base. Si los hijos solo reciben el prompt de delegación, incluye todas las restricciones y rutas relevantes. Evita delegación recursiva innecesaria.
+
+## Estado y registro
+Mantén `.agent-evidence/estado.md` con HU, base, estado, agentes reales, alcance, hash aprobado, comandos, decisiones y pendientes. No falsifiques aprobaciones ni transiciones. Al reanudar, verifica historial y estado del árbol; si no puedes confirmar una aprobación previa, solicítala otra vez.

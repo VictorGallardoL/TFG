@@ -1,0 +1,4 @@
+# Contrato REST — pendiente de incorporar tabla definitiva
+Conservar las URI y métodos del diseño aprobado por el tutor y la implementación vigente. No usar PATCH según el acuerdo previo; no inventar alternativas sin autorización. `/usuarios` y las rutas de administración de usuarios por identificador son de acceso exclusivo del administrador. Las rutas de partidos y estadísticas deben verificar propiedad del recurso, incluso cuando se accede por ID o exportación. No confundir autenticación con autorización.
+
+Antes de implementar una HU REST, identifica el contrato exacto (método, URI, cuerpo, respuesta, códigos de estado y autorización) en los documentos aprobados o en el código existente. Si falta o hay discrepancias, detente y consulta. Esta guía no contiene la tabla completa; incorporar la versión aprobada cuando esté disponible.

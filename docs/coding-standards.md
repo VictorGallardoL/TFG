@@ -1,0 +1,2 @@
+# Convenciones de código
+Respeta estilo, estructura y herramientas ya presentes. Usa nombres claros y cambios pequeños, evita duplicación y complejidad accidental. Separa UI, lógica y persistencia de acuerdo con la arquitectura real. Valida entradas en servidor; nunca confíes en la UI como control de acceso. No registres credenciales ni datos personales. No añadas librerías sin justificar y obtener aprobación. Mantén archivos de bloqueo coherentes. No hagas formateo masivo, actualizaciones ajenas ni cambios de configuración global. Documenta únicamente lo necesario.
