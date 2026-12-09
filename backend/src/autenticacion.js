@@ -46,6 +46,12 @@ function leerToken(cabeceraCookie, nombre) {
 
 export function crearRutasAutenticacion({ configuracion, usuarios, sesiones }, leerJson) {
   const rutas = Router();
+  const opcionesCookie = {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: configuracion.cookieSegura,
+    path: "/",
+  };
 
   function leerLogin(peticion, respuesta, siguiente) {
     if (!origenPermitido(peticion, configuracion, true)) {
@@ -85,12 +91,8 @@ export function crearRutasAutenticacion({ configuracion, usuarios, sesiones }, l
       fechaExpiracion: new Date(fechaCreacion.getTime() + configuracion.duracionMs),
     });
 
-    return respuesta.cookie(configuracion.nombreCookie, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: configuracion.cookieSegura,
-      path: "/",
-    }).status(200).json({ usuario: identidad });
+    return respuesta.cookie(configuracion.nombreCookie, token, opcionesCookie)
+      .status(200).json({ usuario: identidad });
   });
 
   async function exigirSesion(peticion, respuesta, siguiente) {
@@ -115,6 +117,19 @@ export function crearRutasAutenticacion({ configuracion, usuarios, sesiones }, l
 
   rutas.get("/sesion", evitarCache, exigirSesion, (_peticion, respuesta) => {
     return respuesta.status(200).json({ usuario: respuesta.locals.usuario });
+  });
+
+  rutas.post("/logout", evitarCache, async (peticion, respuesta) => {
+    if (!origenPermitido(peticion, configuracion, true)) {
+      return respuesta.status(400).json({ mensaje: "No se pudo procesar la solicitud de cierre de sesión." });
+    }
+
+    const token = leerToken(peticion.get("Cookie"), configuracion.nombreCookie);
+    if (token) {
+      await sesiones.eliminarSesionPorHashToken(calcularHashToken(token));
+    }
+
+    return respuesta.clearCookie(configuracion.nombreCookie, opcionesCookie).status(204).end();
   });
 
   rutas.use((_error, _peticion, respuesta, siguiente) => {

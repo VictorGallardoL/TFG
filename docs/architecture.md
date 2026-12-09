@@ -23,6 +23,13 @@ Estos son acuerdos previos de alto nivel, no una auditoría del repositorio. Ant
 - Las futuras operaciones autenticadas de escritura deberán verificar que `Origin` coincide exactamente con `AUTH_ORIGEN` y exigir en una cabecera un token CSRF ligado a la sesión. Las operaciones `GET` seguirán siendo de solo lectura.
 - El arranque normal requiere una configuración de autenticación válida antes de conectar con MongoDB o escuchar solicitudes. La API inicializa los índices de usuarios y sesiones antes de aceptar peticiones. Los fixtures aislados de registro pueden construir la aplicación directamente mediante `crearApp({ crearUsuario })`.
 
+### Cierre de sesión (HU-05)
+
+- El panel privado envía `POST /api/v1/auth/logout`. Express reutiliza los controles de origen y transporte de la autenticación para exigir el `Origin` exacto, rechazar solicitudes `same-site` y `cross-site` según `Sec-Fetch-Site` y exigir HTTPS salvo que esté habilitado HTTP local. La validación precede a cualquier cambio en la sesión o la cookie. [Contrato REST](api-rest.md#cierre-de-sesión-hu-05)
+- El backend elimina como máximo un documento de `sesiones` por el hash SHA-256 del token de la cookie. Espera la confirmación de MongoDB antes de expirar la cookie. Las demás sesiones de la cuenta se conservan. Si la cookie falta o es inválida, se devuelve el mismo `204` sin solicitar un borrado a MongoDB.
+- Tras recibir `204`, el frontend vuelve al inicio mediante reemplazo de la entrada de historial. La guarda vuelve a consultar la API al regresar a una ruta privada o al restaurar la página desde la caché de navegación.
+- La excepción temporal al token CSRF ligado a la sesión se limita a este cierre de sesión durante el desarrollo. La ruta mantiene la validación obligatoria de origen y transporte además de los atributos de la cookie. Las futuras escrituras autenticadas siguen sujetas al requisito general de token CSRF.
+
 ### Configuración del backend
 
 | Variable | Configuración |
@@ -72,7 +79,7 @@ npm --prefix backend start
 
 ### Tareas técnicas pendientes antes del despliegue público
 
-Las seis tareas siguen pendientes y son un requisito previo al despliegue público.
+Las siete tareas siguen pendientes y son un requisito previo al despliegue público.
 
 - [ ] Limitar los intentos de autenticación con una política aplicable en todas las instancias.
 - [ ] Limitar las solicitudes abusivas al registro antes de que consuman recursos de scrypt.
@@ -80,5 +87,6 @@ Las seis tareas siguen pendientes y son un requisito previo al despliegue públi
 - [ ] Mitigar la enumeración de cuentas. El `409` del registro permite distinguir un correo existente y cualquier cambio de ese contrato requiere aprobación.
 - [ ] Validar HTTPS y la configuración segura del proxy, incluidos el acceso al backend por loopback, la sobrescritura de `X-Forwarded-Proto` y los atributos de la cookie en producción.
 - [ ] Validar `SameSite=Lax` en Safari/WebKit nativo. Playwright/WebKit de este sandbox adjunta cookies Lax en subrecursos cross-site aunque Express emita el atributo y el proxy lo conserve; las rutas de autenticación actuales rechazan esos envíos, pero falta comprobar Safari nativo antes del despliegue.
+- [ ] Revisar y reforzar la protección CSRF de `POST /api/v1/auth/logout` antes de retirar la excepción de desarrollo.
 
 Como mejora de registro separada, se podría validar la contraseña en el servidor con una lista local y actualizable de contraseñas comunes o comprometidas.

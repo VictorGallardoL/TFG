@@ -18,5 +18,8 @@ export async function conectarSesiones(base) {
         { projection: { _id: 0, idUsuario: 1 } },
       );
     },
+    eliminarSesionPorHashToken(hashToken) {
+      return sesiones.deleteOne({ hashToken }, { writeConcern: { w: 1 } });
+    },
   };
 }
