@@ -44,7 +44,31 @@ function leerToken(cabeceraCookie, nombre) {
   return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 
-export function crearRutasAutenticacion({ configuracion, usuarios, sesiones }, leerJson) {
+export function crearMiddlewareSesion({ configuracion, usuarios, sesiones }) {
+  return async function exigirSesion(peticion, respuesta, siguiente) {
+    if (!origenPermitido(peticion, configuracion, false)) {
+      return respuesta.status(401).json({ mensaje: mensajeSesion });
+    }
+
+    const token = leerToken(peticion.get("Cookie"), configuracion.nombreCookie);
+    if (!token) {
+      return respuesta.status(401).json({ mensaje: mensajeSesion });
+    }
+
+    const sesion = await sesiones.buscarSesionVigente({ hashToken: calcularHashToken(token), ahora: new Date() });
+    const usuario = sesion && await usuarios.buscarIdentidadPorId(sesion.idUsuario);
+    if (!usuario) {
+      return respuesta.status(401).json({ mensaje: mensajeSesion });
+    }
+
+    respuesta.locals.usuario = identificarUsuario(usuario);
+    respuesta.locals.idUsuario = sesion.idUsuario;
+    return siguiente();
+  };
+}
+
+export function crearRutasAutenticacion(autenticacion, leerJson) {
+  const { configuracion, usuarios, sesiones } = autenticacion;
   const rutas = Router();
   const opcionesCookie = {
     httpOnly: true,
@@ -95,26 +119,7 @@ export function crearRutasAutenticacion({ configuracion, usuarios, sesiones }, l
       .status(200).json({ usuario: identidad });
   });
 
-  async function exigirSesion(peticion, respuesta, siguiente) {
-    if (!origenPermitido(peticion, configuracion, false)) {
-      return respuesta.status(401).json({ mensaje: mensajeSesion });
-    }
-
-    const token = leerToken(peticion.get("Cookie"), configuracion.nombreCookie);
-    if (!token) {
-      return respuesta.status(401).json({ mensaje: mensajeSesion });
-    }
-
-    const sesion = await sesiones.buscarSesionVigente({ hashToken: calcularHashToken(token), ahora: new Date() });
-    const usuario = sesion && await usuarios.buscarIdentidadPorId(sesion.idUsuario);
-    if (!usuario) {
-      return respuesta.status(401).json({ mensaje: mensajeSesion });
-    }
-
-    respuesta.locals.usuario = identificarUsuario(usuario);
-    return siguiente();
-  }
-
+  const exigirSesion = crearMiddlewareSesion(autenticacion);
   rutas.get("/sesion", evitarCache, exigirSesion, (_peticion, respuesta) => {
     return respuesta.status(200).json({ usuario: respuesta.locals.usuario });
   });

@@ -19,9 +19,19 @@ export async function iniciarStackLogin() {
   let usuarios;
   let frontend;
   let app;
-  const servidor = createServer((peticion, respuesta) => app(peticion, respuesta));
+  let gatePerfil = null;
+  const servidor = createServer(async (peticion, respuesta) => {
+    const ruta = new URL(peticion.url ?? "/", `http://${host}`).pathname;
+    const gate = gatePerfil;
+    if (gate && peticion.method === "GET" && ruta === "/api/v1/perfil") {
+      gate.llegada.resolve();
+      await gate.liberacion;
+    }
+    if (!respuesta.destroyed && !respuesta.writableEnded) app(peticion, respuesta);
+  });
 
   async function cerrar() {
+    gatePerfil?.liberar();
     try {
       await frontend?.cerrar();
     } finally {
@@ -65,6 +75,26 @@ export async function iniciarStackLogin() {
     app = crearApp({ crearUsuario: usuarios.crearUsuario, autenticacion: { configuracion, usuarios, sesiones } });
     return {
       url: frontend.url,
+      retenerConsultasPerfil() {
+        if (gatePerfil) throw new Error("Ya hay una retención de perfil activa en el fixture.");
+        let resolverLlegada;
+        let resolverLiberacion;
+        const llegada = new Promise((resolver) => { resolverLlegada = resolver; });
+        const liberacion = new Promise((resolver) => { resolverLiberacion = resolver; });
+        let liberado = false;
+        const gate = {
+          llegada: { resolve: resolverLlegada },
+          liberacion,
+          liberar() {
+            if (liberado) return;
+            liberado = true;
+            if (gatePerfil === gate) gatePerfil = null;
+            resolverLiberacion();
+          },
+        };
+        gatePerfil = gate;
+        return { esperarLlegada: llegada, liberar: gate.liberar };
+      },
       async caducarSesiones(correo) {
         const usuario = await base.collection("usuarios").findOne({ correo }, { projection: { _id: 1 } });
         if (!usuario) throw new Error("Falta la cuenta ficticia de la prueba.");

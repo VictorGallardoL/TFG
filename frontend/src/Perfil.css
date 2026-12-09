@@ -1,0 +1,135 @@
+﻿.perfil-tarjeta {
+  width: min(100%, 760px);
+  padding: clamp(20px, 4vw, 32px);
+}
+
+.perfil-identidad {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid #e5ebef;
+}
+
+.perfil-avatar {
+  display: grid;
+  flex: 0 0 50px;
+  width: 50px;
+  height: 50px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e7f3fc;
+  color: #116db4;
+}
+
+.perfil-identidad h2 {
+  margin: 0 0 4px;
+  color: #182638;
+  font-size: 18px;
+}
+
+.perfil-identidad p {
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.perfil-datos {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.perfil-dato {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.35fr) minmax(0, 1fr);
+  gap: 18px;
+  padding: 21px 0;
+  border-bottom: 1px solid #e5ebef;
+}
+
+.perfil-dato:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.perfil-dato dt {
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.perfil-dato dd {
+  min-width: 0;
+  margin: 0;
+  color: #182638;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.perfil-estado {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 22px 0 0;
+  color: #475569;
+}
+
+.perfil-cargando {
+  animation: perfil-giro 1s linear infinite;
+  color: #1d92eb;
+}
+
+.perfil-error {
+  margin-top: 21px;
+}
+
+.perfil-error p {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 0 15px;
+  color: #8d2929;
+  line-height: 1.5;
+}
+
+.perfil-error p svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.perfil-reintentar {
+  min-height: 44px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: #116db4;
+  color: white;
+  font-weight: 700;
+}
+
+.perfil-reintentar:hover {
+  background: #0e588f;
+}
+
+.perfil-reintentar:focus-visible {
+  outline: 3px solid #142638;
+  outline-offset: 3px;
+}
+
+@keyframes perfil-giro {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 520px) {
+  .perfil-dato {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .perfil-cargando {
+    animation: none;
+  }
+}

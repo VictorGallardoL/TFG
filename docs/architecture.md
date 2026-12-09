@@ -30,6 +30,13 @@ Estos son acuerdos previos de alto nivel, no una auditoría del repositorio. Ant
 - Tras recibir `204`, el frontend vuelve al inicio mediante reemplazo de la entrada de historial. La guarda vuelve a consultar la API al regresar a una ruta privada o al restaurar la página desde la caché de navegación.
 - La excepción temporal al token CSRF ligado a la sesión se limita a este cierre de sesión durante el desarrollo. La ruta mantiene la validación obligatoria de origen y transporte además de los atributos de la cookie. Las futuras escrituras autenticadas siguen sujetas al requisito general de token CSRF.
 
+### Consulta del perfil (HU-06)
+
+- `GET /api/v1/perfil` comparte el middleware de sesión con la consulta de sesión de HU-04. La identidad procede de la sesión vigente; la persistencia busca la cuenta por ese ID y proyecta solo nombre y correo.
+- La ruta devuelve `Cache-Control: no-store` y no acepta identificadores del cliente para seleccionar cuentas.
+- Si la lectura del perfil responde `401`, el cliente solicita a la guarda privada volver a consultar `GET /api/v1/auth/sesion`; solo esa comprobación determina si mantiene el panel o lo redirige al inicio de sesión. Los fallos de red y `5xx` del perfil permanecen como errores recuperables.
+- El cliente invalida solicitudes al iniciar el cierre de sesión y etiqueta los datos por versión de cierre. Si el cierre falla, oculta la información previa hasta que una nueva lectura confirme el perfil de la sesión actual.
+
 ### Configuración del backend
 
 | Variable | Configuración |

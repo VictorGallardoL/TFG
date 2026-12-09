@@ -9,6 +9,7 @@ import {
 import Inicio from "./pages/Inicio";
 import Login from "./pages/Login";
 import Registro from "./pages/Registro";
+import Perfil from "./pages/Perfil";
 import PanelLayout from "./components/PanelLayout";
 import RutaPrivada from "./components/RutaPrivada";
 
@@ -68,15 +69,7 @@ export default function App() {
               />
             }
           />
-          <Route
-            path="perfil"
-            element={
-              <PaginaProvisional
-                titulo="Mi perfil"
-                descripcion="Aquí podrás gestionar tu cuenta."
-              />
-            }
-          />
+          <Route path="perfil" element={<Perfil />} />
         </Route>
 
         <Route
