@@ -1,4 +1,5 @@
 import express from "express";
+import { crearRutasAutenticacion } from "./autenticacion.js";
 import { crearRegistro } from "./registro.js";
 
 const leerJson = express.json({ limit: "16kb" });
@@ -14,7 +15,7 @@ function leerDatosRegistro(peticion, respuesta, siguiente) {
   });
 }
 
-export function crearApp({ crearUsuario }) {
+export function crearApp({ crearUsuario, autenticacion }) {
   const app = express();
   app.disable("x-powered-by");
 
@@ -23,6 +24,13 @@ export function crearApp({ crearUsuario }) {
     leerDatosRegistro,
     crearRegistro({ crearUsuario }),
   );
+
+  if (autenticacion) {
+    if (autenticacion.configuracion.cookieSegura) {
+      app.set("trust proxy", "loopback");
+    }
+    app.use("/api/v1/auth", crearRutasAutenticacion(autenticacion, leerJson));
+  }
 
   app.use((_error, _peticion, respuesta, siguiente) => {
     if (respuesta.headersSent) {

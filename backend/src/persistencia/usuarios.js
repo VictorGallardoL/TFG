@@ -1,4 +1,5 @@
 import { MongoClient, MongoServerError } from "mongodb";
+import { conectarSesiones } from "./sesiones.js";
 
 export class CorreoDuplicadoError extends Error {
   constructor() {
@@ -12,7 +13,8 @@ export async function conectarUsuarios({ uri, nombreBase }) {
 
   try {
     await cliente.connect();
-    const usuarios = cliente.db(nombreBase).collection("usuarios");
+    const base = cliente.db(nombreBase);
+    const usuarios = base.collection("usuarios");
     await usuarios.createIndex({ correo: 1 }, { unique: true });
 
     return {
@@ -35,6 +37,19 @@ export async function conectarUsuarios({ uri, nombreBase }) {
           throw error;
         }
       },
+      buscarUsuarioPorCorreo(correo) {
+        return usuarios.findOne(
+          { correo },
+          { projection: { _id: 1, rol: 1, hashContrasena: 1 } },
+        );
+      },
+      buscarIdentidadPorId(idUsuario) {
+        return usuarios.findOne(
+          { _id: idUsuario },
+          { projection: { _id: 1, rol: 1 } },
+        );
+      },
+      conectarSesiones: () => conectarSesiones(base),
       cerrar: () => cliente.close(),
     };
   } catch (error) {

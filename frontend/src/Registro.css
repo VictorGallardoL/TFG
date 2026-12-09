@@ -32,12 +32,17 @@
   gap: 7px;
   min-height: 44px;
   margin-bottom: 4px;
-  color: #116db4;
   font-size: 14px;
+}
+
+.registro-volver,
+.registro-sesion a {
+  color: #116db4;
   font-weight: 700;
 }
 
-.registro-volver:hover {
+.registro-volver:hover,
+.registro-sesion a:hover {
   text-decoration: underline;
 }
 

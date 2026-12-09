@@ -1,7 +1,11 @@
 const parteLocalCorreo = /^[a-z0-9!#$%&'*+\-/=?^_`{|}~]+(?:\.[a-z0-9!#$%&'*+\-/=?^_`{|}~]+)*$/;
 const etiquetaDominio = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-function esCorreoValido(correo) {
+export function normalizarCorreo(valor) {
+  return typeof valor === "string" ? valor.trim().toLowerCase() : "";
+}
+
+export function esCorreoValido(correo) {
   const partes = correo.split("@");
   if (partes.length !== 2 || correo.length > 254) {
     return false;
@@ -17,7 +21,7 @@ function esCorreoValido(correo) {
 
 export function validarRegistro(datos) {
   const nombre = typeof datos?.nombre === "string" ? datos.nombre.trim() : "";
-  const correo = typeof datos?.correo === "string" ? datos.correo.trim().toLowerCase() : "";
+  const correo = normalizarCorreo(datos?.correo);
   const contrasena = typeof datos?.contrasena === "string" ? datos.contrasena : "";
 
   const longitudContrasena = [...contrasena].length;

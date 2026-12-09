@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { crearApp } from "./app.js";
+import { ErrorConfiguracionAutenticacion, leerConfiguracionAutenticacion } from "./configuracion-autenticacion.js";
 import { conectarUsuarios } from "./persistencia/usuarios.js";
 
 async function iniciar() {
@@ -20,9 +21,11 @@ async function iniciar() {
     return;
   }
 
+  const configuracion = leerConfiguracionAutenticacion(process.env, host);
   const usuarios = await conectarUsuarios({ uri, nombreBase });
   try {
-    const app = crearApp({ crearUsuario: usuarios.crearUsuario });
+    const autenticacion = { configuracion, usuarios, sesiones: await usuarios.conectarSesiones() };
+    const app = crearApp({ crearUsuario: usuarios.crearUsuario, autenticacion });
     const servidor = app.listen(puerto, host);
     await once(servidor, "listening");
     console.info("API de BMVISION iniciada.");
@@ -47,7 +50,10 @@ async function iniciar() {
   }
 }
 
-iniciar().catch(() => {
-  console.error("No se pudo iniciar la API de BMVISION.");
+iniciar().catch((error) => {
+  const mensaje = error instanceof ErrorConfiguracionAutenticacion
+    ? error.message
+    : "No se pudo iniciar la API de BMVISION.";
+  console.error(mensaje);
   process.exitCode = 1;
 });

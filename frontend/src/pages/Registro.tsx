@@ -369,7 +369,9 @@ export default function Registro() {
                   </p>
                 )}
               </div>
-              <p className="registro-sesion">¿Ya tienes una cuenta? <strong>Inicia sesión</strong></p>
+              <p className="registro-sesion">
+                ¿Ya tienes una cuenta? <Link to="/login">Iniciar sesión</Link>
+              </p>
             </>
           )}
 

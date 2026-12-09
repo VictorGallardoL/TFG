@@ -286,6 +286,16 @@ test("FE12 se aborta la espera a 15 segundos y se conserva el formulario", async
 });
 
 test("FE13 regresión de anclas, panel, secciones y ruta inexistente", async ({ page }) => {
+  const identidad = { usuario: { id: "usuario-ficticio-fe13", rol: "USER" } };
+  let autenticado = false;
+  await page.route(app.url + "/api/v1/auth/sesion", (route) => route.fulfill(autenticado
+    ? { status: 200, json: identidad }
+    : { status: 401, json: { mensaje: "Sesión inválida." } }));
+  await page.route(app.url + "/api/v1/auth/login", (route) => {
+    expect(route.request().method()).toBe("POST");
+    autenticado = true;
+    return route.fulfill({ status: 200, json: identidad });
+  });
   await page.goto(app.url);
   const navegacion = page.getByRole("navigation", { name: "Navegación principal" });
   await expect(page.getByRole("heading", { level: 1 })).toContainText("partidos de balonmano");
@@ -296,6 +306,16 @@ test("FE13 regresión de anclas, panel, secciones y ruta inexistente", async ({ 
   await navegacion.getByRole("link", { name: "Inicio" }).click();
   await expect(page).toHaveURL(app.url + "/#inicio");
   await navegacion.getByRole("link", { name: "Iniciar sesión" }).click();
+  await expect(page).toHaveURL(app.url + "/login");
+  await expect(page.getByRole("heading", { name: "Iniciar sesión" })).toBeVisible();
+  for (const ruta of ["/app", "/app/partidos", "/app/perfil"]) {
+    await page.goto(app.url + ruta);
+    await expect(page).toHaveURL(app.url + "/login");
+    await expect(page.getByRole("heading", { name: "Iniciar sesión" })).toBeVisible();
+  }
+  await page.getByLabel("Correo electrónico", { exact: true }).fill("cuenta-fe13@example.test");
+  await page.getByLabel("Contraseña", { exact: true }).fill(claveFicticia);
+  await page.getByRole("button", { name: "Iniciar sesión" }).click();
   await expect(page).toHaveURL(app.url + "/app");
   await expect(page.getByRole("heading", { name: "Panel principal" })).toBeVisible();
   for (const [ruta, titulo] of [

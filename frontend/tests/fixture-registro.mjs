@@ -40,7 +40,7 @@ async function cerrarHttp(servidor) {
   }
 }
 
-async function iniciarVite(servidorApi) {
+export async function iniciarVite(servidorApi) {
   const servidor = await crearVite({
     configFile: rutaConfig,
     root: rutaFrontend,
