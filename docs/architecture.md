@@ -37,6 +37,20 @@ Estos son acuerdos previos de alto nivel, no una auditoría del repositorio. Ant
 - Si la lectura del perfil responde `401`, el cliente solicita a la guarda privada volver a consultar `GET /api/v1/auth/sesion`; solo esa comprobación determina si mantiene el panel o lo redirige al inicio de sesión. Los fallos de red y `5xx` del perfil permanecen como errores recuperables.
 - El cliente invalida solicitudes al iniciar el cierre de sesión y etiqueta los datos por versión de cierre. Si el cierre falla, oculta la información previa hasta que una nueva lectura confirme el perfil de la sesión actual.
 
+### Edición del perfil (HU-07)
+
+- `PUT /api/v1/perfil` actualiza únicamente el nombre y el correo de la cuenta vinculada a la sesión. La identidad procede del middleware central; la persistencia aplica una sola actualización condicional por identificador y valores originales. El índice único de correo sigue siendo la garantía final frente a duplicados. Si otra escritura cambia los valores entre lectura y actualización, se responde con conflicto y no se modifica parcialmente el perfil.
+- La operación autenticada exige `Origin` presente e idéntico a `AUTH_ORIGEN`, transporte permitido, rechazo de `Sec-Fetch-Site: same-site` y `cross-site` si se envía, y `X-CSRF-Token` válido para la sesión vigente. Ninguna comprobación fallida permite modificar datos. La excepción temporal CSRF de HU-05 sigue limitada a `POST /api/v1/auth/logout`.
+- `GET /api/v1/auth/csrf` reutiliza la sesión vigente y la política de lectura: permite que `Origin` falte en un GET legítimo, pero rechaza un origen ajeno y valores `same-site`/`cross-site`. Devuelve el token únicamente con `Cache-Control: no-store`. Cada sesión tiene un token aleatorio independiente, de al menos 32 bytes criptográficos, estable durante su vigencia. Se inicializa de forma atómica si falta en sesiones preexistentes y se invalida con la revocación/caducidad de la sesión. El frontend solo lo conserva en memoria.
+- Nombre y correo usan las reglas compartidas de validación/normalización. Si el correo normalizado solicitado cambia, se exige la contraseña actual y se comprueba mediante scrypt. La contraseña no se almacena, registra ni devuelve. Una cuenta puede realizar hasta cinco intentos fallidos de reautenticación durante quince minutos; el contador/reserva en memoria protege sesiones concurrentes de esa cuenta dentro del mismo proceso, pero no ofrece límite coordinado entre instancias ni protección global contra consumo de scrypt.
+- El cambio de correo no verificado se permite provisionalmente solo en desarrollo local y queda deshabilitado en producción. No se envían correos de verificación ni notificación en HU-07. Las sesiones actuales se conservan provisionalmente; siguen referenciando `idUsuario`, y los inicios de sesión nuevos usan el correo actualizado. La verificación, notificación y política de rotación/revocación tras reautenticación deben resolverse antes del despliegue público.
+- Las respuestas de HU-07 son `no-store`; los errores de cliente incluyen un código seguro además del mensaje para distinguir validación, reautenticación, CSRF, duplicidad, conflicto y límite de intentos. La respuesta satisfactoria solo expone nombre y correo.
+
+### Límites y concurrencia de HU-07
+
+- **S01 — reautenticación:** el control local permite como máximo dos verificaciones scrypt activas y seis pendientes en el proceso, además del límite de cinco intentos fallidos por cuenta cada quince minutos. Es una protección por proceso, no una cuota global coordinada entre instancias; se mantiene como pendiente el refuerzo distribuido y siguen vigentes las tareas de seguridad anteriores.
+- **S02 — logout concurrente:** una nueva solicitud que llegue después de revocar la sesión se rechaza. Una modificación que ya superó autenticación y CSRF puede finalizar aunque otra petición cierre la sesión mientras sigue en curso. El frontend descarta la respuesta privada antigua tras iniciar el cierre. Abortar la petición desde el navegador no garantiza que el servidor cancele la escritura ya admitida.
+- **S03 — resultado incierto:** un `5xx` o fallo de transporte puede ocurrir después de que MongoDB haya persistido la modificación, por lo que el frontend no afirma que la escritura haya fallado y no la repite automáticamente. La consulta GET posterior solo informa el estado observado al responder; una escritura anterior que siga en curso todavía podría terminar después de esa lectura. Se conserva la opción de consultar de nuevo para reconciliar el estado.
 ### Configuración del backend
 
 | Variable | Configuración |
@@ -86,7 +100,7 @@ npm --prefix backend start
 
 ### Tareas técnicas pendientes antes del despliegue público
 
-Las siete tareas siguen pendientes y son un requisito previo al despliegue público.
+Las siete tareas originales siguen pendientes y son un requisito previo al despliegue público. Las cuatro tareas específicas de HU-07 que siguen se añaden a esa lista y también son obligatorias antes del despliegue público.
 
 - [ ] Limitar los intentos de autenticación con una política aplicable en todas las instancias.
 - [ ] Limitar las solicitudes abusivas al registro antes de que consuman recursos de scrypt.
@@ -96,4 +110,8 @@ Las siete tareas siguen pendientes y son un requisito previo al despliegue públ
 - [ ] Validar `SameSite=Lax` en Safari/WebKit nativo. Playwright/WebKit de este sandbox adjunta cookies Lax en subrecursos cross-site aunque Express emita el atributo y el proxy lo conserve; las rutas de autenticación actuales rechazan esos envíos, pero falta comprobar Safari nativo antes del despliegue.
 - [ ] Revisar y reforzar la protección CSRF de `POST /api/v1/auth/logout` antes de retirar la excepción de desarrollo.
 
+- [ ] Verificar la nueva dirección de correo antes de habilitar los cambios de correo fuera del desarrollo local.
+- [ ] Notificar el cambio de correo a la dirección anterior.
+- [ ] Revisar la política de revocación y rotación de sesiones tras reautenticación.
+- [ ] Reforzar la limitación de intentos de reautenticación con un mecanismo coordinado entre instancias.
 Como mejora de registro separada, se podría validar la contraseña en el servidor con una lista local y actualizable de contraseñas comunes o comprometidas.

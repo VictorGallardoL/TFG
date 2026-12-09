@@ -1,5 +1,18 @@
 import express from "express";
-import { crearMiddlewareSesion, crearRutasAutenticacion } from "./autenticacion.js";
+import {
+  crearMiddlewareCsrf,
+  crearMiddlewareSesion,
+  crearRutasAutenticacion,
+  validarOrigenEscritura,
+} from "./autenticacion.js";
+import { CorreoDuplicadoError } from "./persistencia/usuarios.js";
+import { esCorreoValido, normalizarCorreo } from "../../shared/validacion-registro.mjs";
+import { verificarContrasena } from "./contrasena.js";
+import {
+  crearLimitadorReautenticacion,
+  SaturacionScryptError,
+  SolicitudReautenticacionCanceladaError,
+} from "./reautenticacion.js";
 import { crearRegistro } from "./registro.js";
 
 const leerJson = express.json({ limit: "16kb" });
@@ -13,6 +26,46 @@ function leerDatosRegistro(peticion, respuesta, siguiente) {
 
     return siguiente(error);
   });
+}
+
+function leerDatosPerfil(peticion, respuesta, siguiente) {
+  leerJson(peticion, respuesta, (error) => {
+    if (error?.status >= 400 && error.status < 500) {
+      return respuesta.status(400).json({
+        codigo: "CUERPO_INVALIDO",
+        mensaje: "Envía un cuerpo JSON válido para actualizar el perfil.",
+      });
+    }
+
+    return siguiente(error);
+  });
+}
+
+function validarDatosPerfil(datos) {
+  if (!datos || typeof datos !== "object" || Array.isArray(datos)) return null;
+
+  const propiedades = Object.keys(datos);
+  if (!propiedades.includes("nombre") || !propiedades.includes("correo")
+    || propiedades.some((propiedad) => !["nombre", "correo", "contrasenaActual"].includes(propiedad))) {
+    return null;
+  }
+
+  if (typeof datos.nombre !== "string" || typeof datos.correo !== "string") return null;
+  const nombre = datos.nombre.trim();
+  const correo = normalizarCorreo(datos.correo);
+  if (!nombre || [...nombre].length > 100 || !esCorreoValido(correo)) return null;
+
+  if (Object.hasOwn(datos, "contrasenaActual")
+    && (typeof datos.contrasenaActual !== "string" || !datos.contrasenaActual
+      || [...datos.contrasenaActual].length > 128 || /[\uD800-\uDFFF]/u.test(datos.contrasenaActual))) {
+    return null;
+  }
+
+  return { nombre, correo, tieneContrasena: Object.hasOwn(datos, "contrasenaActual"), contrasenaActual: datos.contrasenaActual };
+}
+
+function errorPerfil(respuesta, estado, codigo, mensaje, cabeceras = {}) {
+  return respuesta.set(cabeceras).status(estado).json({ codigo, mensaje });
 }
 
 export function crearApp({ crearUsuario, autenticacion }) {
@@ -58,6 +111,161 @@ export function crearApp({ crearUsuario, autenticacion }) {
         return respuesta.status(500).json({ mensaje: "No se pudo completar la consulta del perfil. Inténtalo de nuevo." });
       },
     );
+
+    const exigirSesion = crearMiddlewareSesion(autenticacion, { incluirCodigoError: true });
+    const exigirOrigen = validarOrigenEscritura(autenticacion.configuracion);
+    const exigirCsrf = crearMiddlewareCsrf(autenticacion);
+    const limitadorReautenticacion = crearLimitadorReautenticacion();
+
+    app.put(
+      "/api/v1/perfil",
+      (_peticion, respuesta, siguiente) => {
+        respuesta.set("Cache-Control", "no-store");
+        siguiente();
+      },
+      exigirOrigen,
+      exigirSesion,
+      exigirCsrf,
+      leerDatosPerfil,
+      async (peticion, respuesta) => {
+        try {
+          const datos = validarDatosPerfil(peticion.body);
+          if (!datos) {
+            return errorPerfil(respuesta, 400, "DATOS_INVALIDOS", "Revisa el nombre y el correo electrónico.");
+          }
+
+          const perfilActual = await autenticacion.usuarios.buscarPerfilParaActualizarPorId(respuesta.locals.idUsuario);
+          if (!perfilActual) {
+            return errorPerfil(respuesta, 401, "SESION_INVALIDA", "La sesión no es válida o ha caducado.");
+          }
+
+          const cambiaCorreo = datos.correo !== perfilActual.correo;
+          if (cambiaCorreo && !autenticacion.configuracion.desarrolloLocal) {
+            return errorPerfil(
+              respuesta,
+              403,
+              "CAMBIO_CORREO_NO_DISPONIBLE",
+              "El cambio de correo no está disponible en este entorno.",
+            );
+          }
+
+          if (cambiaCorreo && !datos.tieneContrasena) {
+            return errorPerfil(
+              respuesta,
+              400,
+              "CONTRASENA_REQUERIDA",
+              "Introduce tu contraseña actual para cambiar el correo.",
+            );
+          }
+
+          if (!cambiaCorreo && datos.tieneContrasena) {
+            return errorPerfil(
+              respuesta,
+              400,
+              "CONTRASENA_NO_ES_NECESARIA",
+              "La contraseña actual solo se admite al cambiar el correo.",
+            );
+          }
+
+          if (cambiaCorreo) {
+            const reserva = limitadorReautenticacion.reservar(respuesta.locals.idUsuario);
+            if (!reserva.permitido) {
+              return errorPerfil(
+                respuesta,
+                429,
+                "REAUTENTICACION_LIMITADA",
+                "Se alcanzó el límite de intentos. Espera antes de volver a intentarlo.",
+                { "Retry-After": String(reserva.reintentarEn) },
+              );
+            }
+
+            let contrasenaCorrecta;
+            const esperaScrypt = new AbortController();
+            const cancelarEsperaSiDesconectado = () => {
+              if (!respuesta.writableEnded) esperaScrypt.abort();
+            };
+            respuesta.once("close", cancelarEsperaSiDesconectado);
+            try {
+              contrasenaCorrecta = await reserva.ejecutar(
+                () => verificarContrasena(datos.contrasenaActual, perfilActual.hashContrasena),
+                esperaScrypt.signal,
+              );
+            } catch (error) {
+              if (error instanceof SaturacionScryptError) {
+                return errorPerfil(
+                  respuesta,
+                  429,
+                  "CAPACIDAD_REAUTENTICACION_AGOTADA",
+                  "Hay demasiadas verificaciones activas. Espera un momento e inténtalo de nuevo.",
+                  { "Retry-After": "1" },
+                );
+              }
+              if (error instanceof SolicitudReautenticacionCanceladaError) return;
+              throw error;
+            } finally {
+              respuesta.removeListener("close", cancelarEsperaSiDesconectado);
+              reserva.finalizar(contrasenaCorrecta);
+            }
+            if (!contrasenaCorrecta) {
+              return errorPerfil(
+                respuesta,
+                403,
+                "REAUTENTICACION_RECHAZADA",
+                "No se pudo verificar la contraseña actual.",
+              );
+            }
+          }
+
+          let perfilGuardado;
+          try {
+            perfilGuardado = await autenticacion.usuarios.actualizarPerfilCondicionalmente({
+              idUsuario: respuesta.locals.idUsuario,
+              nombreOriginal: perfilActual.nombre,
+              correoOriginal: perfilActual.correo,
+              nombre: datos.nombre,
+              correo: datos.correo,
+            });
+          } catch (error) {
+            if (error instanceof CorreoDuplicadoError) {
+              return errorPerfil(respuesta, 409, "CORREO_DUPLICADO", "No se pudo guardar ese correo electrónico.");
+            }
+            throw error;
+          }
+
+          if (!perfilGuardado) {
+            return errorPerfil(
+              respuesta,
+              409,
+              "PERFIL_CONFLICTO",
+              "El perfil cambió mientras se guardaban los datos. Vuelve a consultarlo e inténtalo de nuevo.",
+            );
+          }
+
+          return respuesta.status(200).json({ nombre: perfilGuardado.nombre, correo: perfilGuardado.correo });
+        } catch {
+          return errorPerfil(
+            respuesta,
+            500,
+            "ERROR_INTERNO",
+            "No se pudo actualizar el perfil. Inténtalo de nuevo.",
+          );
+        }
+      },
+    );
+
+    app.use("/api/v1/perfil", (_error, _peticion, respuesta, siguiente) => {
+      if (respuesta.headersSent) {
+        return siguiente(_error);
+      }
+
+      respuesta.set("Cache-Control", "no-store");
+      return errorPerfil(
+        respuesta,
+        500,
+        "ERROR_INTERNO",
+        "No se pudo actualizar el perfil. Inténtalo de nuevo.",
+      );
+    });
   }
 
   app.use((_error, _peticion, respuesta, siguiente) => {

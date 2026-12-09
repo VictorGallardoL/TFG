@@ -7,6 +7,7 @@
   display: flex;
   align-items: center;
   gap: 15px;
+  min-width: 0;
   padding-bottom: 24px;
   border-bottom: 1px solid #e5ebef;
 }
@@ -32,6 +33,11 @@
   margin: 0;
   color: #64748b;
   font-size: 14px;
+}
+
+.perfil-identidad-texto {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .perfil-datos {
@@ -113,8 +119,223 @@
 }
 
 .perfil-reintentar:focus-visible {
-  outline: 3px solid #142638;
-  outline-offset: 3px;
+  outline: 3px solid #1d92eb;
+  outline-offset: 2px;
+}
+
+.perfil-formulario {
+  margin-top: 21px;
+}
+
+.perfil-formulario fieldset {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.perfil-campo {
+  display: grid;
+  min-width: 0;
+  margin-bottom: 17px;
+}
+
+.perfil-campo label {
+  margin-bottom: 6px;
+  color: #26384a;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.perfil-campo input {
+  width: 100%;
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 1px solid #8798a8;
+  border-radius: 9px;
+  background: #fff;
+  color: #182638;
+  font: inherit;
+}
+
+.perfil-campo input:focus-visible,
+.perfil-boton:focus-visible {
+  border-color: #116db4;
+  outline: 3px solid #1d92eb;
+  outline-offset: 2px;
+}
+
+.perfil-campo input[aria-invalid="true"] {
+  border-color: #a32126;
+}
+
+.perfil-campo input:disabled {
+  background: #f1f5f8;
+  color: #526273;
+}
+
+.perfil-error-campo,
+.perfil-ayuda {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.perfil-error-campo,
+.perfil-error-general {
+  color: #8d2929;
+}
+
+.perfil-ayuda {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: #64748b;
+}
+
+.perfil-ayuda svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: #116db4;
+}
+
+.perfil-error-general {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 15px 0;
+  padding: 12px;
+  border: 1px solid #e5a5a7;
+  border-radius: 9px;
+  background: #fff0ef;
+  line-height: 1.5;
+}
+
+.perfil-error-general svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.perfil-exito {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 20px 0 0;
+  padding: 12px;
+  border: 1px solid #a8d7b8;
+  border-radius: 9px;
+  background: #eaf7ef;
+  color: #16704a;
+  line-height: 1.5;
+}
+
+.panel-tarjeta p.perfil-exito {
+  color: #16704a;
+}
+
+.perfil-exito svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.perfil-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 23px;
+  padding-top: 19px;
+  border-top: 1px solid #e5ebef;
+}
+
+.perfil-boton {
+  min-height: 46px;
+  padding: 10px 17px;
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.perfil-boton-principal {
+  background: #116db4;
+  color: #fff;
+}
+
+.perfil-boton-principal:hover:not(:disabled) {
+  background: #0e588f;
+}
+
+.perfil-boton-principal:active:not(:disabled) {
+  background: #0a4775;
+}
+
+.perfil-boton-secundario {
+  border: 1px solid #aebbc5;
+  background: #fff;
+  color: #26384a;
+}
+
+.perfil-boton-secundario:hover:not(:disabled) {
+  background: #f1f6fa;
+}
+
+.perfil-boton-secundario:active:not(:disabled) {
+  background: #e6eef4;
+}
+
+.perfil-editar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-left: auto;
+  border: 1px solid #b7c7d4;
+  color: #116db4;
+}
+
+.perfil-password-control {
+  position: relative;
+  min-width: 0;
+}
+
+.perfil-password-control input {
+  padding-right: 52px;
+}
+
+.perfil-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  transform: translateY(-50%);
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #116db4;
+  cursor: pointer;
+}
+
+.perfil-password-toggle:hover {
+  background: #eaf4fb;
+}
+
+.perfil-password-toggle:focus-visible {
+  outline: 3px solid #1d92eb;
+  outline-offset: 1px;
+}
+
+.perfil-boton:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
 }
 
 @keyframes perfil-giro {
@@ -122,9 +343,30 @@
 }
 
 @media (max-width: 520px) {
+  .perfil-identidad {
+    flex-wrap: wrap;
+  }
+
+  .perfil-identidad-texto {
+    flex: 1 1 calc(100% - 65px);
+  }
+
+  .perfil-editar {
+    width: 100%;
+    margin-left: 0;
+  }
+
   .perfil-dato {
     grid-template-columns: minmax(0, 1fr);
     gap: 7px;
+  }
+
+  .perfil-acciones {
+    flex-direction: column;
+  }
+
+  .perfil-boton {
+    width: 100%;
   }
 }
 

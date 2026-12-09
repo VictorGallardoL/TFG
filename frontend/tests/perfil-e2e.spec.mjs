@@ -70,7 +70,10 @@ test("HU06-E01 navegación y perfil solo lectura devuelve los datos actuales", a
   await expect(page.getByText(cuenta.nombre, { exact: true })).toBeVisible();
   await expect(page.getByText(cuenta.correo, { exact: true })).toBeVisible();
   await expect(page.locator(".perfil-datos input, .perfil-datos textarea, .perfil-datos select")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /editar/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Editar datos", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Editar datos", exact: true }).click();
+  await expect(page.getByLabel("Nombre", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Correo electrónico", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => ({
     local: Object.keys(localStorage),
     session: Object.keys(sessionStorage),
@@ -132,6 +135,30 @@ test("HU06-E03 el plazo de consulta termina en un error recuperable", async ({ p
   });
   await page.evaluate(() => {
     window.hu06TimeoutSignals = [];
+    window.hu06PerfilFetchSignals = [];
+    const fetchOriginal = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input.url, location.href);
+      const metodo = (init?.method ?? input?.method ?? "GET").toUpperCase();
+      if (url.pathname === "/api/v1/perfil" && metodo === "GET") {
+        const signal = init?.signal ?? input?.signal;
+        const registro = {
+          secuencia: window.hu06PerfilFetchSignals.length + 1,
+          ruta: url.pathname,
+          metodo,
+          iniciadaEn: performance.now(),
+          abortadaAlIniciar: Boolean(signal?.aborted),
+          abortada: Boolean(signal?.aborted),
+          abortoEn: signal?.aborted ? performance.now() : null,
+        };
+        signal?.addEventListener("abort", () => {
+          registro.abortada = signal.aborted;
+          registro.abortoEn = performance.now();
+        }, { once: true });
+        window.hu06PerfilFetchSignals.push(registro);
+      }
+      return fetchOriginal(input, init);
+    };
     const crearTimeout = AbortSignal.timeout.bind(AbortSignal);
     AbortSignal.timeout = (ms) => {
       const signal = crearTimeout(ms);
@@ -148,13 +175,19 @@ test("HU06-E03 el plazo de consulta termina en un error recuperable", async ({ p
     eventos.push({ evento: "error-visible", ms: Date.now() - iniciadoEn });
     expect(Date.now() - iniciadoEn).toBeGreaterThanOrEqual(14_000);
 
-    await expect.poll(
-      () => eventos.find((evento) => evento.evento === "requestfailed" && evento.ms >= 12_000),
-      { timeout: 5_000 },
-    ).toBeTruthy();
-    const fallo = eventos.find((evento) => evento.evento === "requestfailed" && evento.ms >= 12_000);
-    expect(fallo.ms).toBeGreaterThanOrEqual(14_000);
-    expect(fallo.error).toBeTruthy();
+    const senalesPerfil = await page.evaluate(() => window.hu06PerfilFetchSignals);
+    expect(senalesPerfil).toHaveLength(2);
+    const [limpiezaStrictMode, timeoutPerfil] = senalesPerfil;
+    expect(limpiezaStrictMode.secuencia).toBe(1);
+    expect(limpiezaStrictMode.abortadaAlIniciar).toBe(false);
+    expect(limpiezaStrictMode.abortada).toBe(true);
+    expect(limpiezaStrictMode.abortoEn - limpiezaStrictMode.iniciadaEn).toBeLessThan(1_000);
+    expect(timeoutPerfil.secuencia).toBe(2);
+    expect(timeoutPerfil.abortadaAlIniciar).toBe(false);
+    expect(timeoutPerfil.abortada).toBe(true);
+    expect(timeoutPerfil.abortoEn - timeoutPerfil.iniciadaEn).toBeGreaterThanOrEqual(14_000);
+    console.info("HU06-E03 señales fetch GET perfil", JSON.stringify(senalesPerfil));
+    console.info("HU06-E03 cierres response fixture (diagnóstico)", JSON.stringify(gate.cierresRespuesta()));
     const señalesTimeout = await page.evaluate(() => window.hu06TimeoutSignals);
     expect(señalesTimeout.some((señal) => señal.ms === 15_000)).toBe(true);
 
@@ -168,7 +201,6 @@ test("HU06-E03 el plazo de consulta termina en un error recuperable", async ({ p
     await expect(page.getByText(cuenta.nombre, { exact: true })).toBeVisible();
     await expect(page.getByText(cuenta.correo, { exact: true })).toBeVisible();
     await expect(page.getByRole("alert").getByText(/No se pudo cargar tu perfil/)).toHaveCount(0);
-    expect(eventos.some((evento) => evento.evento === "requestfailed" && evento.ms >= 14_000)).toBe(true);
   } catch (error) {
     const señalesTimeout = await page.evaluate(() => window.hu06TimeoutSignals);
     throw new Error(`${error.message}; elapsed=${Date.now() - iniciadoEn}ms, timeout signals=${JSON.stringify(señalesTimeout)}, events=${JSON.stringify(eventos)}`);

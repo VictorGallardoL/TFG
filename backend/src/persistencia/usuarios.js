@@ -55,6 +55,42 @@ export async function conectarUsuarios({ uri, nombreBase }) {
           { projection: { _id: 0, nombre: 1, correo: 1 } },
         );
       },
+      buscarPerfilParaActualizarPorId(idUsuario) {
+        return usuarios.findOne(
+          { _id: idUsuario },
+          { projection: { _id: 0, nombre: 1, correo: 1, hashContrasena: 1 } },
+        );
+      },
+      async actualizarPerfilCondicionalmente({
+        idUsuario,
+        nombreOriginal,
+        correoOriginal,
+        nombre,
+        correo,
+      }) {
+        try {
+          return await usuarios.findOneAndUpdate(
+            { _id: idUsuario, nombre: nombreOriginal, correo: correoOriginal },
+            { $set: { nombre, correo } },
+            {
+              projection: { _id: 0, nombre: 1, correo: 1 },
+              returnDocument: "after",
+              writeConcern: { w: 1 },
+            },
+          );
+        } catch (error) {
+          if (
+            error instanceof MongoServerError &&
+            error.code === 11000 &&
+            error.keyPattern?.correo === 1 &&
+            Object.keys(error.keyPattern).length === 1
+          ) {
+            throw new CorreoDuplicadoError();
+          }
+
+          throw error;
+        }
+      },
       conectarSesiones: () => conectarSesiones(base),
       cerrar: () => cliente.close(),
     };

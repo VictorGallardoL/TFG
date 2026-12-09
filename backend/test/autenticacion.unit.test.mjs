@@ -136,7 +136,7 @@ test("A-U08 la consulta de sesión exige expiración estrictamente posterior al 
     createIndexes: async () => {},
     findOne(filtro, opciones) {
       assert.deepEqual(filtro, { hashToken, fechaExpiracion: { $gt: ahora } });
-      assert.deepEqual(opciones.projection, { _id: 0, idUsuario: 1 });
+      assert.deepEqual(opciones.projection, { _id: 1, idUsuario: 1 });
       return null;
     },
   };
