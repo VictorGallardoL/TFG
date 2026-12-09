@@ -7,8 +7,10 @@ import {
 } from "react-router";
 
 import Inicio from "./pages/Inicio";
+import Login from "./pages/Login";
 import Registro from "./pages/Registro";
 import PanelLayout from "./components/PanelLayout";
+import RutaPrivada from "./components/RutaPrivada";
 
 function PaginaProvisional({
   titulo,
@@ -37,9 +39,17 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Inicio />} />
+        <Route path="/login" element={<Login />} />
         <Route path="/registro" element={<Registro />} />
 
-        <Route path="/app" element={<PanelLayout />}>
+        <Route
+          path="/app"
+          element={
+            <RutaPrivada>
+              <PanelLayout />
+            </RutaPrivada>
+          }
+        >
           <Route
             index
             element={

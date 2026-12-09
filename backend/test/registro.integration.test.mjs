@@ -69,10 +69,14 @@ function arrancarBackend(puerto, conexion) {
   const proceso = spawn(process.execPath, [fileURLToPath(new URL("../src/server.js", import.meta.url))], {
     env: {
       ...process.env,
+      NODE_ENV: "test",
       HOST: host,
       PORT: String(puerto),
       MONGODB_DB: nombreBase,
       MONGODB_URI: conexion,
+      AUTH_ORIGEN: `http://${host}:${puerto}`,
+      AUTH_PERMITIR_HTTP_LOCAL: "true",
+      AUTH_DURACION_SEGUNDOS: "28800",
     },
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 6000,

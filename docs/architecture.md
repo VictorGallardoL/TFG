@@ -14,20 +14,71 @@ Estos son acuerdos previos de alto nivel, no una auditoría del repositorio. Ant
 - El backend comprueba la conexión e inicializa el índice único de correo antes de aceptar solicitudes.
 - En desarrollo, Vite reenvía `/api/v1` al backend en `http://127.0.0.1:3000`. En despliegue, sirve el frontend y enruta ese prefijo a la API en el mismo origen.
 
+## Autenticación por sesión (HU-04)
+
+- `/login` inicia sesión mediante `POST /api/v1/auth/login`. El backend verifica la contraseña con el hash scrypt de la cuenta y emite una cookie `HttpOnly`, `SameSite=Lax`, sin atributo `Domain` y con `Secure` en HTTPS.
+- El backend almacena el hash SHA-256 del token opaco en `sesiones`, con el identificador de usuario y las fechas de creación y vencimiento. Comprueba el vencimiento de cada sesión y utiliza un índice TTL para limpiar documentos vencidos. La [descripción de la colección](domain-model.md) detalla sus índices y campos.
+- El frontend consulta `GET /api/v1/auth/sesion` para resolver el acceso a `/login` y a `/app`. La API comprueba la sesión y obtiene el rol de la cuenta en cada consulta autenticada. Se mantienen los requisitos de autorización de las operaciones reservadas a administradores. Cada usuario, incluido el administrador, solo puede acceder a sus propios partidos y estadísticas.
+- El cliente y la API comparten origen. La API valida `Origin` contra `AUTH_ORIGEN` según el [contrato REST](api-rest.md) y comprueba el transporte HTTPS cuando corresponde.
+- Las futuras operaciones autenticadas de escritura deberán verificar que `Origin` coincide exactamente con `AUTH_ORIGEN` y exigir en una cabecera un token CSRF ligado a la sesión. Las operaciones `GET` seguirán siendo de solo lectura.
+- El arranque normal requiere una configuración de autenticación válida antes de conectar con MongoDB o escuchar solicitudes. La API inicializa los índices de usuarios y sesiones antes de aceptar peticiones. Los fixtures aislados de registro pueden construir la aplicación directamente mediante `crearApp({ crearUsuario })`.
+
+### Configuración del backend
+
+| Variable | Configuración |
+|---|---|
+| `AUTH_ORIGEN` | Obligatoria. Origen público exacto del frontend, con esquema, host y puerto cuando corresponda, sin ruta ni barra final. En producción debe ser HTTPS. |
+| `AUTH_PERMITIR_HTTP_LOCAL` | Habilita HTTP con el valor `true` fuera de `NODE_ENV=production` y exige que el origen y el backend usen loopback. Omite esta variable en producción. |
+| `AUTH_DURACION_SEGUNDOS` | Duración absoluta de la sesión en segundos, con un entero positivo y un valor predeterminado de `28800` (ocho horas). |
+
+`MONGODB_URI` y `MONGODB_DB` seleccionan la instancia y la base de datos. `HOST` y `PORT` son opcionales y, por defecto, valen `127.0.0.1` y `3000`. `npm --prefix backend start` carga `backend/.env` cuando está presente. Las variables de la terminal tienen prioridad.
+
 ### Puesta en marcha local
 
-Para ejecutar ambas capas con la misma versión, usa Node.js 22.12 o superior. El backend por sí solo requiere Node.js 22.9 o superior y una instancia de MongoDB. Desde la raíz del proyecto:
+Para ejecutar ambas capas con la misma versión, usa Node.js 22.12 o superior. El backend por sí solo requiere Node.js 22.9 o superior y una instancia de MongoDB. Con MongoDB local en marcha, ejecuta estos comandos desde la raíz del proyecto.
 
-1. Instala las dependencias con `npm --prefix backend install`.
-2. Si todavía no hay un archivo `backend/.env`, créalo a partir de `backend/.env.example`. Configura `MONGODB_URI` y `MONGODB_DB` para tu instancia de desarrollo. `HOST` y `PORT` son opcionales y sus valores predeterminados son `127.0.0.1` y `3000`. Mantén ambos valores para usar el proxy local de Vite.
-3. Ejecuta `npm --prefix backend start`. El comando carga `backend/.env` si existe. Las variables ya definidas en la terminal tienen prioridad.
-4. En otra terminal, inicia el frontend con `npm --prefix frontend run dev` tras instalar sus dependencias.
+```powershell
+npm --prefix backend ci
+npm --prefix frontend ci
+if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+npm --prefix backend start
+```
+
+El ejemplo usa `AUTH_ORIGEN=http://127.0.0.1:5173`, `AUTH_PERMITIR_HTTP_LOCAL=true` y el backend en `127.0.0.1:3000`. Si ya tenías `backend/.env`, incorpora esas variables para el desarrollo local y ajusta `MONGODB_URI` y `MONGODB_DB` a tu instancia. Inicia el frontend en otra terminal.
+
+```powershell
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Abre el frontend en `http://127.0.0.1:5173` para coincidir con `AUTH_ORIGEN`. Vite reenvía las peticiones a la API desde ese mismo origen.
+
+### Puesta en marcha en producción
+
+Configura `NODE_ENV=production` y `AUTH_ORIGEN` con el origen público HTTPS exacto. Proporciona la configuración de MongoDB desde el entorno de despliegue. Mantén el backend accesible solo en loopback. El proxy inmediato termina HTTPS, escucha en el origen público, sirve `frontend/dist` y reenvía `/api/v1` al backend desde loopback, sobrescribiendo `X-Forwarded-Proto` con el protocolo público. El backend confía en ese proxy de loopback para comprobar HTTPS. Configura las rutas del cliente, entre ellas `/login` y `/app`, para que sirvan la entrada del frontend al navegar directamente.
+
+La compilación del frontend necesita las dependencias de desarrollo, aunque `NODE_ENV` ya esté configurado como `production`.
+
+```powershell
+npm --prefix frontend ci --include=dev
+npm --prefix frontend run build
+npm --prefix backend ci --omit=dev
+npm --prefix backend start
+```
 
 ### Diagnóstico manual del registro
 
-- Si el backend no muestra «API de BMVISION iniciada», revisa primero las dependencias y las variables de la terminal o de `backend/.env`. Comprueba después que MongoDB acepta conexiones y que las credenciales de desarrollo permiten crear el índice e insertar usuarios. La API solo escucha después de conectar e inicializar el índice.
+- Si el backend no muestra «API de BMVISION iniciada», revisa primero las dependencias y las variables de la terminal o de `backend/.env`. Comprueba después que MongoDB acepta conexiones y que las credenciales de desarrollo permiten crear los índices de usuarios y sesiones e insertar sus documentos.
 - Si la API arranca, comprueba que escucha en la dirección configurada en Vite. Con datos ficticios, revisa en la pestaña Red del navegador la petición `POST /api/v1/auth/registro`. Ante un fallo de transporte o una respuesta sin el JSON esperado, comprueba el proxy o el enrutamiento del despliegue. Un `500` con el JSON de la API indica que Express respondió y que el fallo ocurrió al procesar el alta.
 
-### Posibles mejoras futuras
+### Tareas técnicas pendientes antes del despliegue público
 
-Antes de scrypt se podría aplicar un límite de solicitudes por origen combinado con un límite global. Si hay varias instancias, un contador compartido permitiría aplicar el mismo límite en todas. Su política de despliegue y su respuesta HTTP quedan pendientes de decisión. También se podría validar la contraseña en el servidor con una lista local y actualizable de contraseñas comunes o comprometidas.
+Las seis tareas siguen pendientes y son un requisito previo al despliegue público.
+
+- [ ] Limitar los intentos de autenticación con una política aplicable en todas las instancias.
+- [ ] Limitar las solicitudes abusivas al registro antes de que consuman recursos de scrypt.
+- [ ] Acotar la concurrencia de scrypt y validar la capacidad de servicio con la política acordada.
+- [ ] Mitigar la enumeración de cuentas. El `409` del registro permite distinguir un correo existente y cualquier cambio de ese contrato requiere aprobación.
+- [ ] Validar HTTPS y la configuración segura del proxy, incluidos el acceso al backend por loopback, la sobrescritura de `X-Forwarded-Proto` y los atributos de la cookie en producción.
+- [ ] Validar `SameSite=Lax` en Safari/WebKit nativo. Playwright/WebKit de este sandbox adjunta cookies Lax en subrecursos cross-site aunque Express emita el atributo y el proxy lo conserve; las rutas de autenticación actuales rechazan esos envíos, pero falta comprobar Safari nativo antes del despliegue.
+
+Como mejora de registro separada, se podría validar la contraseña en el servidor con una lista local y actualizable de contraseñas comunes o comprometidas.

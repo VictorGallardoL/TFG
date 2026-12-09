@@ -99,7 +99,7 @@ function App() {
             </a>
             <div className="navegacion-cuenta">
               <Link
-                to="/app"
+                to="/login"
                 className="nav-iniciar-sesion"
                 tabIndex={tabIndexMenu}
                 onClick={cerrarMenu}

@@ -1,0 +1,83 @@
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { crearApp } from "../../backend/src/app.js";
+import { leerConfiguracionAutenticacion } from "../../backend/src/configuracion-autenticacion.js";
+import { conectarUsuarios } from "../../backend/src/persistencia/usuarios.js";
+import { iniciarVite } from "./fixture-registro.mjs";
+
+const requireBackend = createRequire(new URL("../../backend/package.json", import.meta.url));
+const { MongoClient } = requireBackend("mongodb");
+const host = "127.0.0.1";
+const uri = "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=3000";
+
+export async function iniciarStackLogin() {
+  const nombreBase = "bmvision_hu04_e2e_" + randomUUID().replaceAll("-", "");
+  const cliente = new MongoClient(uri);
+  const base = cliente.db(nombreBase);
+  let basePropia = false;
+  let usuarios;
+  let frontend;
+  let app;
+  const servidor = createServer((peticion, respuesta) => app(peticion, respuesta));
+
+  async function cerrar() {
+    try {
+      await frontend?.cerrar();
+    } finally {
+      try {
+        await new Promise((resolver) => {
+          servidor.close(resolver);
+          servidor.closeAllConnections();
+        });
+      } finally {
+        try {
+          await usuarios?.cerrar();
+        } finally {
+          try {
+            if (basePropia) await base.dropDatabase();
+          } finally {
+            await cliente.close();
+          }
+        }
+      }
+    }
+  }
+
+  try {
+    await cliente.connect();
+    if ((await base.listCollections({}, { nameOnly: true }).toArray()).length) {
+      throw new Error("La base reservada para login E2E ya contiene recursos.");
+    }
+    basePropia = true;
+    usuarios = await conectarUsuarios({ uri, nombreBase });
+    const sesiones = await usuarios.conectarSesiones();
+    await new Promise((resolver, rechazar) => {
+      servidor.once("error", rechazar);
+      servidor.listen(0, host, resolver);
+    });
+    frontend = await iniciarVite(servidor);
+    const configuracion = leerConfiguracionAutenticacion({
+      NODE_ENV: "test",
+      AUTH_ORIGEN: frontend.url,
+      AUTH_PERMITIR_HTTP_LOCAL: "true",
+    }, host);
+    app = crearApp({ crearUsuario: usuarios.crearUsuario, autenticacion: { configuracion, usuarios, sesiones } });
+    return {
+      url: frontend.url,
+      async caducarSesiones(correo) {
+        const usuario = await base.collection("usuarios").findOne({ correo }, { projection: { _id: 1 } });
+        if (!usuario) throw new Error("Falta la cuenta ficticia de la prueba.");
+        const cambio = await base.collection("sesiones").updateMany(
+          { idUsuario: usuario._id },
+          { $set: { fechaExpiracion: new Date(Date.now() - 1_000) } },
+        );
+        return cambio.modifiedCount;
+      },
+      cerrar,
+    };
+  } catch (error) {
+    await cerrar();
+    throw error;
+  }
+}

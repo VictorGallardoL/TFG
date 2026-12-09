@@ -1,5 +1,8 @@
 type CampoRegistro = "nombre" | "correo" | "contrasena";
 
+export function normalizarCorreo(valor: unknown): string;
+export function esCorreoValido(correo: string): boolean;
+
 export function validarRegistro(datos: unknown): {
   nombre: string;
   correo: string;
