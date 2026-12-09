@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Navigate, useLocation } from "react-router";
 import { CierreSesionContexto, useCierreSesion, useComprobacionSesion } from "../autenticacion";
@@ -7,13 +7,38 @@ import "../Registro.css";
 
 function ComprobarSesion({
   children,
-  cerrandoSesion,
+  estadoCierre,
+  versionCierre,
+  cerrarSesion,
 }: {
   children: ReactNode;
-  cerrandoSesion: boolean;
+  estadoCierre: "disponible" | "enCurso" | "error";
+  versionCierre: number;
+  cerrarSesion: () => void;
 }) {
-  const { estado, reintentar } = useComprobacionSesion();
+  const {
+    estado,
+    reintentar,
+    revalidarSesion,
+    permitirRevalidacion,
+  } = useComprobacionSesion();
   const [suspendida, setSuspendida] = useState(false);
+
+  useEffect(() => {
+    permitirRevalidacion();
+  }, [permitirRevalidacion, versionCierre]);
+
+  const revalidarPerfil = useCallback((versionEsperada: number) => {
+    if (estadoCierre === "enCurso" || versionEsperada !== versionCierre) {
+      return false;
+    }
+    return revalidarSesion();
+  }, [estadoCierre, revalidarSesion, versionCierre]);
+
+  function reintentarComprobacion() {
+    permitirRevalidacion();
+    reintentar();
+  }
 
   useEffect(() => {
     function ocultarPanel(evento: PageTransitionEvent) {
@@ -24,6 +49,7 @@ function ComprobarSesion({
 
     function comprobarAlRestaurar(evento: PageTransitionEvent) {
       if (evento.persisted) {
+        permitirRevalidacion();
         reintentar();
         setSuspendida(false);
       }
@@ -35,13 +61,25 @@ function ComprobarSesion({
       window.removeEventListener("pagehide", ocultarPanel);
       window.removeEventListener("pageshow", comprobarAlRestaurar);
     };
-  }, [reintentar]);
+  }, [permitirRevalidacion, reintentar]);
 
-  const esperandoCierre = cerrandoSesion && estado === "invalida";
+  const esperandoCierre = estadoCierre === "enCurso" && estado === "invalida";
   const estadoVisible = suspendida || esperandoCierre ? "comprobando" : estado;
 
   if (estadoVisible === "valida") {
-    return children;
+    return (
+      <CierreSesionContexto.Provider
+        value={{
+          estado: estadoCierre,
+          version: versionCierre,
+          cerrarSesion,
+          revalidarSesion: revalidarPerfil,
+          permitirRevalidacion,
+        }}
+      >
+        {children}
+      </CierreSesionContexto.Provider>
+    );
   }
 
   if (estadoVisible === "invalida") {
@@ -61,7 +99,7 @@ function ComprobarSesion({
               <p className="registro-error" role="alert">
                 No se pudo comprobar tu sesión. Comprueba tu conexión e inténtalo de nuevo.
               </p>
-              <button className="boton boton-principal registro-enviar" type="button" onClick={reintentar}>
+              <button className="boton boton-principal registro-enviar" type="button" onClick={reintentarComprobacion}>
                 Reintentar
               </button>
             </>
@@ -74,17 +112,20 @@ function ComprobarSesion({
 
 export default function RutaPrivada({ children }: { children: ReactNode }) {
   const ubicacion = useLocation();
-  const { estado, cerrarSesion } = useCierreSesion();
+  const { estado, version, cerrarSesion } = useCierreSesion();
 
   if (estado === "cerrada") {
     return <Navigate to="/" replace />;
   }
 
   return (
-    <CierreSesionContexto.Provider value={{ estado, cerrarSesion }}>
-      <ComprobarSesion key={ubicacion.key} cerrandoSesion={estado === "enCurso"}>
-        {children}
-      </ComprobarSesion>
-    </CierreSesionContexto.Provider>
+    <ComprobarSesion
+      key={ubicacion.key}
+      estadoCierre={estado}
+      versionCierre={version}
+      cerrarSesion={cerrarSesion}
+    >
+      {children}
+    </ComprobarSesion>
   );
 }

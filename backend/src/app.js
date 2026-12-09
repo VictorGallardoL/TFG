@@ -1,5 +1,5 @@
 import express from "express";
-import { crearRutasAutenticacion } from "./autenticacion.js";
+import { crearMiddlewareSesion, crearRutasAutenticacion } from "./autenticacion.js";
 import { crearRegistro } from "./registro.js";
 
 const leerJson = express.json({ limit: "16kb" });
@@ -30,6 +30,34 @@ export function crearApp({ crearUsuario, autenticacion }) {
       app.set("trust proxy", "loopback");
     }
     app.use("/api/v1/auth", crearRutasAutenticacion(autenticacion, leerJson));
+
+    app.get(
+      "/api/v1/perfil",
+      (peticion, respuesta, siguiente) => {
+        respuesta.set("Cache-Control", "no-store");
+        siguiente();
+      },
+      crearMiddlewareSesion(autenticacion),
+      async (_peticion, respuesta) => {
+        try {
+          const perfil = await autenticacion.usuarios.buscarPerfilPorId(respuesta.locals.idUsuario);
+          if (!perfil) {
+            return respuesta.status(401).json({ mensaje: "La sesión no es válida o ha caducado." });
+          }
+
+          return respuesta.status(200).json({ nombre: perfil.nombre, correo: perfil.correo });
+        } catch {
+          return respuesta.status(500).json({ mensaje: "No se pudo completar la consulta del perfil. Inténtalo de nuevo." });
+        }
+      },
+      (_error, _peticion, respuesta, siguiente) => {
+        if (respuesta.headersSent) {
+          return siguiente(_error);
+        }
+
+        return respuesta.status(500).json({ mensaje: "No se pudo completar la consulta del perfil. Inténtalo de nuevo." });
+      },
+    );
   }
 
   app.use((_error, _peticion, respuesta, siguiente) => {

@@ -70,3 +70,17 @@ Antes de modificar la sesión o devolver una cookie expirada, la API exige que `
 Todas estas respuestas llevan `Cache-Control: no-store`. Las respuestas de error tienen la forma `{"mensaje":"<mensaje>"}`.
 
 Durante el desarrollo, esta ruta tiene una excepción temporal al requisito de token CSRF ligado a la sesión. La validación estricta de origen y transporte sigue siendo obligatoria. La protección de esta ruta debe revisarse y reforzarse antes del despliegue público. [Decisión y tareas pendientes](architecture.md#tareas-técnicas-pendientes-antes-del-despliegue-público)
+
+## Consulta del perfil (HU-06)
+
+`GET /api/v1/perfil` consulta únicamente el perfil asociado a la sesión vigente de la cookie. No recibe identificadores de usuario en parámetros, query string ni cuerpo. Reutiliza las validaciones de sesión, origen y transporte de las rutas autenticadas de HU-04.
+
+Todas las respuestas llevan `Cache-Control: no-store`. Los errores usan el formato `{"mensaje":"<mensaje>"}`.
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | Responde exclusivamente con `{"nombre":"<nombre>","correo":"<correo>"}`, obtenidos de la cuenta actual en MongoDB. |
+| `401 Unauthorized` | Sesión ausente, inválida o vencida; cuenta asociada no disponible; o rechazo de origen/transporte según la política de lectura autenticada. |
+| `500 Internal Server Error` | Error interno con un mensaje genérico, sin detalles de persistencia. |
+
+La respuesta omite identificadores internos, roles, contraseñas, hashes y tokens.

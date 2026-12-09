@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useEffect, useRef, useState } from "react";
 
 export const plazoAutenticacion = 15_000;
 
@@ -8,7 +8,10 @@ let solicitudCierrePendiente: Promise<boolean> | null = null;
 
 export const CierreSesionContexto = createContext<{
   estado: Exclude<EstadoCierre, "cerrada">;
+  version: number;
   cerrarSesion: () => void;
+  revalidarSesion: (versionEsperada: number) => boolean;
+  permitirRevalidacion: () => void;
 } | null>(null);
 
 async function solicitarCierreSesion() {
@@ -30,6 +33,7 @@ export function useCierreSesion() {
   const [cierre, setCierre] = useState<Exclude<EstadoCierre, "enCurso"> | Promise<boolean>>(
     () => solicitudCierrePendiente ?? "disponible",
   );
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (typeof cierre === "string") {
@@ -55,11 +59,12 @@ export function useCierreSesion() {
     solicitudCierrePendiente ??= solicitarCierreSesion().finally(() => {
       solicitudCierrePendiente = null;
     });
+    setVersion((anterior) => anterior + 1);
     setCierre(solicitudCierrePendiente);
   }
 
   const estado: EstadoCierre = typeof cierre === "string" ? cierre : "enCurso";
-  return { estado, cerrarSesion };
+  return { estado, version, cerrarSesion };
 }
 
 export async function contieneIdentidad(respuesta: Response) {
@@ -87,6 +92,7 @@ type ResultadoSesion = "valida" | "invalida" | "error";
 export function useComprobacionSesion() {
   const [intento, setIntento] = useState(0);
   const [comprobacion, setComprobacion] = useState<{ intento: number; resultado: ResultadoSesion }>();
+  const revalidacionPerfilUsada = useRef(false);
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -127,5 +133,18 @@ export function useComprobacionSesion() {
   }, []);
 
   const estado = comprobacion?.intento === intento ? comprobacion.resultado : "comprobando";
-  return { estado, reintentar };
+  const revalidarSesion = useCallback(() => {
+    if (estado !== "valida" || revalidacionPerfilUsada.current) {
+      return false;
+    }
+
+    revalidacionPerfilUsada.current = true;
+    reintentar();
+    return true;
+  }, [estado, reintentar]);
+  const permitirRevalidacion = useCallback(() => {
+    revalidacionPerfilUsada.current = false;
+  }, []);
+
+  return { estado, reintentar, revalidarSesion, permitirRevalidacion };
 }
