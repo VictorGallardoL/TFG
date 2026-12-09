@@ -1,9 +1,10 @@
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import {
   HandFist,
   House,
   LayoutDashboard,
+  LogOut,
   CalendarDays,
   UserRound,
   Menu,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { Link, NavLink, Outlet } from "react-router";
+import { CierreSesionContexto } from "../autenticacion";
 import "../PanelLayout.css";
 
 const enlaces = [
@@ -33,6 +35,11 @@ const enlaces = [
 
 export default function PanelLayout() {
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const cierreSesion = useContext(CierreSesionContexto);
+  if (!cierreSesion) {
+    throw new Error("El panel requiere el contexto de la ruta privada.");
+  }
+  const cerrandoSesion = cierreSesion.estado === "enCurso";
 
   const cerrarMenu = () => setMenuAbierto(false);
 
@@ -110,8 +117,27 @@ export default function PanelLayout() {
           </button>
 
           <span>BMVISION</span>
+          <button
+            type="button"
+            className="panel-cerrar-sesion"
+            aria-disabled={cerrandoSesion}
+            onClick={() => void cierreSesion.cerrarSesion()}
+          >
+            <LogOut size={18} aria-hidden="true" />
+            {cerrandoSesion ? "Cerrando sesión..." : "Cerrar sesión"}
+          </button>
         </header>
 
+        <div className="registro-solo-lector" role="status">
+          {cerrandoSesion && "Cierre de sesión en curso."}
+        </div>
+        <div role="alert">
+          {cierreSesion.estado === "error" && (
+            <p className="panel-error-cierre">
+              No se pudo cerrar tu sesión. Inténtalo de nuevo.
+            </p>
+          )}
+        </div>
         <main className="panel-main">
           <Outlet />
         </main>

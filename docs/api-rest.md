@@ -54,3 +54,19 @@ Recibe la cookie de sesión. La API busca una sesión vigente y consulta la cuen
 | `500 Internal Server Error` | Error interno con un mensaje genérico. |
 
 Las respuestas de error de ambas rutas tienen la forma `{"mensaje":"<mensaje>"}`. La identidad devuelta incluye el identificador de usuario y su rol. `/api/v1/perfil` y las operaciones de administración o de partidos quedan reservadas para sus historias correspondientes.
+
+## Cierre de sesión (HU-05)
+
+`POST /api/v1/auth/logout` se consume desde el mismo origen que el frontend y se envía sin cuerpo. La API identifica la sesión exclusivamente por el token opaco de la cookie de autenticación y usa su hash SHA-256 para eliminar únicamente la sesión correspondiente en MongoDB. La cuenta y sus demás sesiones se conservan. La operación es idempotente y se realiza exclusivamente mediante `POST`.
+
+Antes de modificar la sesión o devolver una cookie expirada, la API exige que `Origin` coincida exactamente con `AUTH_ORIGEN` y rechaza los valores `same-site` y `cross-site` de `Sec-Fetch-Site`. El transporte público debe ser HTTPS, con la excepción explícita de HTTP local descrita en la [configuración del backend](architecture.md#configuración-del-backend).
+
+| Estado | Resultado |
+|---|---|
+| `204 No Content` | La sesión se ha eliminado o ya está ausente. También se devuelve si falta la cookie o su formato es inválido. La respuesta no tiene cuerpo y expira la cookie con el mismo nombre, ámbito y atributos de seguridad del inicio de sesión. |
+| `400 Bad Request` | Origen ausente, nulo, inválido o distinto del configurado, o rechazo por transporte o por `Sec-Fetch-Site`. No se modifica la sesión ni la cookie. |
+| `500 Internal Server Error` | Error interno. Si MongoDB no confirma la operación, la API devuelve un mensaje genérico, conserva la cookie y permite reintentar. |
+
+Todas estas respuestas llevan `Cache-Control: no-store`. Las respuestas de error tienen la forma `{"mensaje":"<mensaje>"}`.
+
+Durante el desarrollo, esta ruta tiene una excepción temporal al requisito de token CSRF ligado a la sesión. La validación estricta de origen y transporte sigue siendo obligatoria. La protección de esta ruta debe revisarse y reforzarse antes del despliegue público. [Decisión y tareas pendientes](architecture.md#tareas-técnicas-pendientes-antes-del-despliegue-público)

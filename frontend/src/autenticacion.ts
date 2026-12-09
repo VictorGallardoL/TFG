@@ -1,6 +1,66 @@
-import { useEffect, useState } from "react";
+import { createContext, useCallback, useEffect, useState } from "react";
 
 export const plazoAutenticacion = 15_000;
+
+type EstadoCierre = "disponible" | "enCurso" | "error" | "cerrada";
+// La ruta privada puede desmontarse mientras el navegador espera al servidor.
+let solicitudCierrePendiente: Promise<boolean> | null = null;
+
+export const CierreSesionContexto = createContext<{
+  estado: Exclude<EstadoCierre, "cerrada">;
+  cerrarSesion: () => void;
+} | null>(null);
+
+async function solicitarCierreSesion() {
+  try {
+    const respuesta = await fetch("/api/v1/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(plazoAutenticacion),
+    });
+    return respuesta.status === 204;
+  } catch {
+    return false;
+  }
+}
+
+export function useCierreSesion() {
+  const [cierre, setCierre] = useState<Exclude<EstadoCierre, "enCurso"> | Promise<boolean>>(
+    () => solicitudCierrePendiente ?? "disponible",
+  );
+
+  useEffect(() => {
+    if (typeof cierre === "string") {
+      return;
+    }
+
+    let montajeActivo = true;
+    void cierre.then((exitoso) => {
+      if (montajeActivo) {
+        setCierre(exitoso ? "cerrada" : "error");
+      }
+    });
+    return () => {
+      montajeActivo = false;
+    };
+  }, [cierre]);
+
+  function cerrarSesion() {
+    if (typeof cierre !== "string" || cierre === "cerrada") {
+      return;
+    }
+
+    solicitudCierrePendiente ??= solicitarCierreSesion().finally(() => {
+      solicitudCierrePendiente = null;
+    });
+    setCierre(solicitudCierrePendiente);
+  }
+
+  const estado: EstadoCierre = typeof cierre === "string" ? cierre : "enCurso";
+  return { estado, cerrarSesion };
+}
 
 export async function contieneIdentidad(respuesta: Response) {
   const cuerpo = await respuesta.text();
@@ -22,11 +82,11 @@ export async function contieneIdentidad(respuesta: Response) {
   );
 }
 
-type EstadoSesion = "comprobando" | "valida" | "invalida" | "error";
+type ResultadoSesion = "valida" | "invalida" | "error";
 
 export function useComprobacionSesion() {
-  const [estado, setEstado] = useState<EstadoSesion>("comprobando");
   const [intento, setIntento] = useState(0);
+  const [comprobacion, setComprobacion] = useState<{ intento: number; resultado: ResultadoSesion }>();
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -36,7 +96,7 @@ export function useComprobacionSesion() {
     ]);
 
     async function consultarSesion() {
-      let resultado: EstadoSesion = "error";
+      let resultado: ResultadoSesion = "error";
       try {
         const respuesta = await fetch("/api/v1/auth/sesion", {
           credentials: "same-origin",
@@ -54,7 +114,7 @@ export function useComprobacionSesion() {
       }
 
       if (!controlador.signal.aborted) {
-        setEstado(resultado);
+        setComprobacion({ intento, resultado });
       }
     }
 
@@ -62,10 +122,10 @@ export function useComprobacionSesion() {
     return () => controlador.abort();
   }, [intento]);
 
-  function reintentar() {
-    setEstado("comprobando");
+  const reintentar = useCallback(() => {
     setIntento((anterior) => anterior + 1);
-  }
+  }, []);
 
+  const estado = comprobacion?.intento === intento ? comprobacion.resultado : "comprobando";
   return { estado, reintentar };
 }
