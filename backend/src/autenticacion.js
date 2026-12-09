@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Router } from "express";
 import { esCorreoValido, normalizarCorreo } from "../../shared/validacion-registro.mjs";
 import { verificarContrasena } from "./contrasena.js";
@@ -19,7 +19,7 @@ function origenPermitido(peticion, { origen, cookieSegura }, requiereOrigen) {
   }
 
   const origenPeticion = peticion.get("Origin");
-  const sitioPeticion = peticion.get("Sec-Fetch-Site");
+  const sitioPeticion = peticion.get("Sec-Fetch-Site")?.trim().toLowerCase();
   return (origenPeticion === origen || (!requiereOrigen && origenPeticion === undefined))
     && sitioPeticion !== "cross-site" && sitioPeticion !== "same-site";
 }
@@ -44,25 +44,78 @@ function leerToken(cabeceraCookie, nombre) {
   return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 
-export function crearMiddlewareSesion({ configuracion, usuarios, sesiones }) {
+export function crearMiddlewareSesion({ configuracion, usuarios, sesiones }, { incluirCodigoError = false } = {}) {
   return async function exigirSesion(peticion, respuesta, siguiente) {
     if (!origenPermitido(peticion, configuracion, false)) {
-      return respuesta.status(401).json({ mensaje: mensajeSesion });
+      return respuesta.status(401).json(incluirCodigoError
+        ? { codigo: "SESION_INVALIDA", mensaje: mensajeSesion }
+        : { mensaje: mensajeSesion });
     }
 
     const token = leerToken(peticion.get("Cookie"), configuracion.nombreCookie);
     if (!token) {
-      return respuesta.status(401).json({ mensaje: mensajeSesion });
+      return respuesta.status(401).json(incluirCodigoError
+        ? { codigo: "SESION_INVALIDA", mensaje: mensajeSesion }
+        : { mensaje: mensajeSesion });
     }
 
     const sesion = await sesiones.buscarSesionVigente({ hashToken: calcularHashToken(token), ahora: new Date() });
     const usuario = sesion && await usuarios.buscarIdentidadPorId(sesion.idUsuario);
     if (!usuario) {
-      return respuesta.status(401).json({ mensaje: mensajeSesion });
+      return respuesta.status(401).json(incluirCodigoError
+        ? { codigo: "SESION_INVALIDA", mensaje: mensajeSesion }
+        : { mensaje: mensajeSesion });
     }
 
     respuesta.locals.usuario = identificarUsuario(usuario);
     respuesta.locals.idUsuario = sesion.idUsuario;
+    respuesta.locals.idSesion = sesion._id;
+    return siguiente();
+  };
+}
+
+export function validarOrigenEscritura(configuracion) {
+  return function exigirOrigenEscritura(peticion, respuesta, siguiente) {
+    if (!origenPermitido(peticion, configuracion, true)) {
+      return respuesta.status(403).json({
+        codigo: "ORIGEN_NO_PERMITIDO",
+        mensaje: "No se pudo validar el origen de la solicitud.",
+      });
+    }
+
+    return siguiente();
+  };
+}
+
+function tokenCsrfCoincide(recibido, esperado) {
+  if (typeof recibido !== "string" || typeof esperado !== "string"
+    || !/^[A-Za-z0-9_-]{43}$/.test(recibido)
+    || !/^[A-Za-z0-9_-]{43}$/.test(esperado)) {
+    return false;
+  }
+
+  const bufferRecibido = Buffer.from(recibido, "base64url");
+  const bufferEsperado = Buffer.from(esperado, "base64url");
+  if (bufferRecibido.length !== 32 || bufferEsperado.length !== 32
+    || bufferRecibido.toString("base64url") !== recibido
+    || bufferEsperado.toString("base64url") !== esperado) {
+    return false;
+  }
+
+  return timingSafeEqual(bufferRecibido, bufferEsperado);
+}
+
+export function crearMiddlewareCsrf({ sesiones }) {
+  return async function exigirTokenCsrf(peticion, respuesta, siguiente) {
+    const token = peticion.get("X-CSRF-Token");
+    const vigente = await sesiones.buscarTokenCsrfVigente(respuesta.locals.idSesion, new Date());
+    if (!tokenCsrfCoincide(token, vigente)) {
+      return respuesta.status(403).json({
+        codigo: "CSRF_INVALIDO",
+        mensaje: "No se pudo validar la solicitud. Actualiza la página e inténtalo de nuevo.",
+      });
+    }
+
     return siguiente();
   };
 }
@@ -122,6 +175,15 @@ export function crearRutasAutenticacion(autenticacion, leerJson) {
   const exigirSesion = crearMiddlewareSesion(autenticacion);
   rutas.get("/sesion", evitarCache, exigirSesion, (_peticion, respuesta) => {
     return respuesta.status(200).json({ usuario: respuesta.locals.usuario });
+  });
+
+  rutas.get("/csrf", evitarCache, exigirSesion, async (_peticion, respuesta) => {
+    const token = await sesiones.obtenerOCrearTokenCsrf(respuesta.locals.idSesion, new Date());
+    if (!token) {
+      return respuesta.status(401).json({ mensaje: mensajeSesion });
+    }
+
+    return respuesta.status(200).json({ token });
   });
 
   rutas.post("/logout", evitarCache, async (peticion, respuesta) => {

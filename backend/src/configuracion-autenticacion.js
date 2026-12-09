@@ -17,6 +17,9 @@ export function leerConfiguracionAutenticacion(entorno, host) {
   }
 
   const cookieSegura = url.protocol === "https:";
+  const desarrolloLocal = entorno.NODE_ENV !== "production"
+    && nombresLocalesEnUrl.has(url.hostname)
+    && hostsLocales.has(host);
   const httpLocalPermitido = entorno.NODE_ENV !== "production"
     && entorno.AUTH_PERMITIR_HTTP_LOCAL === "true"
     && nombresLocalesEnUrl.has(url.hostname)
@@ -39,6 +42,7 @@ export function leerConfiguracionAutenticacion(entorno, host) {
   return {
     origen,
     cookieSegura,
+    desarrolloLocal,
     nombreCookie: cookieSegura ? "__Host-bmvision_sesion" : "bmvision_sesion",
     duracionMs,
   };

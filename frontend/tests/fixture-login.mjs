@@ -24,6 +24,7 @@ export async function iniciarStackLogin() {
     const ruta = new URL(peticion.url ?? "/", `http://${host}`).pathname;
     const gate = gatePerfil;
     if (gate && peticion.method === "GET" && ruta === "/api/v1/perfil") {
+      gate.registrarRespuesta(peticion, respuesta);
       gate.llegada.resolve();
       await gate.liberacion;
     }
@@ -82,9 +83,33 @@ export async function iniciarStackLogin() {
         const llegada = new Promise((resolver) => { resolverLlegada = resolver; });
         const liberacion = new Promise((resolver) => { resolverLiberacion = resolver; });
         let liberado = false;
+        const cierres = [];
         const gate = {
           llegada: { resolve: resolverLlegada },
           liberacion,
+          registrarRespuesta(peticion, respuesta) {
+            const registro = {
+              ruta: new URL(peticion.url ?? "/", `http://${host}`).pathname,
+              metodo: peticion.method,
+              iniciadaEn: Date.now(),
+              cierre: null,
+            };
+            cierres.push(registro);
+            respuesta.once("close", () => {
+              registro.cierre = {
+                ocurridoEn: Date.now(),
+                writableEnded: respuesta.writableEnded,
+              };
+            });
+          },
+          cierresRespuesta() {
+            return cierres.map(({ ruta, metodo, iniciadaEn, cierre }) => ({
+              ruta,
+              metodo,
+              iniciadaEn,
+              cierre: cierre ? { ...cierre } : null,
+            }));
+          },
           liberar() {
             if (liberado) return;
             liberado = true;
@@ -93,7 +118,11 @@ export async function iniciarStackLogin() {
           },
         };
         gatePerfil = gate;
-        return { esperarLlegada: llegada, liberar: gate.liberar };
+        return {
+          esperarLlegada: llegada,
+          cierresRespuesta: gate.cierresRespuesta,
+          liberar: gate.liberar,
+        };
       },
       async caducarSesiones(correo) {
         const usuario = await base.collection("usuarios").findOne({ correo }, { projection: { _id: 1 } });

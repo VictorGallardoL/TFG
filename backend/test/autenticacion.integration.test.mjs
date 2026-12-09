@@ -283,7 +283,7 @@ describe("HU-04 con Express y MongoDB reales en loopback", () => {
     const { hashToken } = documento;
     assert.deepEqual(
       await repositorioSesiones.buscarSesionVigente({ hashToken, ahora: justoAntes }),
-      { idUsuario: usuario._id },
+      { _id: documento._id, idUsuario: usuario._id },
     );
     assert.equal(await repositorioSesiones.buscarSesionVigente({ hashToken, ahora: documento.fechaExpiracion }), null);
     const vencida = new Date(Date.now() - 1000);

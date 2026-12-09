@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 export async function conectarSesiones(base) {
   const sesiones = base.collection("sesiones");
   await sesiones.createIndexes([
@@ -15,8 +17,35 @@ export async function conectarSesiones(base) {
     buscarSesionVigente({ hashToken, ahora }) {
       return sesiones.findOne(
         { hashToken, fechaExpiracion: { $gt: ahora } },
-        { projection: { _id: 0, idUsuario: 1 } },
+        { projection: { _id: 1, idUsuario: 1 } },
       );
+    },
+    async obtenerOCrearTokenCsrf(idSesion, ahora) {
+      const tokenCsrf = randomBytes(32).toString("base64url");
+      await sesiones.updateOne(
+        {
+          _id: idSesion,
+          fechaExpiracion: { $gt: ahora },
+          $or: [
+            { tokenCsrf: { $exists: false } },
+            { tokenCsrf: null },
+          ],
+        },
+        { $set: { tokenCsrf } },
+        { writeConcern: { w: 1 } },
+      );
+
+      const sesion = await sesiones.findOne(
+        { _id: idSesion, fechaExpiracion: { $gt: ahora } },
+        { projection: { _id: 0, tokenCsrf: 1 } },
+      );
+      return typeof sesion?.tokenCsrf === "string" ? sesion.tokenCsrf : null;
+    },
+    buscarTokenCsrfVigente(idSesion, ahora) {
+      return sesiones.findOne(
+        { _id: idSesion, fechaExpiracion: { $gt: ahora } },
+        { projection: { _id: 0, tokenCsrf: 1 } },
+      ).then((sesion) => typeof sesion?.tokenCsrf === "string" ? sesion.tokenCsrf : null);
     },
     eliminarSesionPorHashToken(hashToken) {
       return sesiones.deleteOne({ hashToken }, { writeConcern: { w: 1 } });

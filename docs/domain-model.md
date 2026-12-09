@@ -30,3 +30,19 @@ La colección `sesiones` de MongoDB guarda una sesión por inicio de sesión cor
 | `fechaExpiracion` | Fecha BSON de vencimiento, calculada al crear la sesión a partir de `AUTH_DURACION_SEGUNDOS`, con 28 800 segundos por defecto. |
 
 La colección tiene un índice único sobre `hashToken` y un índice TTL sobre `fechaExpiracion` con `expireAfterSeconds: 0`. El backend verifica que `fechaExpiracion` sea posterior al instante de consulta. El índice TTL elimina documentos vencidos y actúa de forma independiente de esa comprobación. La caducidad es absoluta y no se renueva al consultar la sesión.
+
+## Token CSRF de sesión (HU-07)
+
+El documento de `sesiones` puede incluir `tokenCsrf`, un valor aleatorio independiente asociado a esa sesión. Tiene al menos 32 bytes de entropía criptográfica y permanece estable durante la sesión para soportar varias pestañas y peticiones concurrentes. Las sesiones creadas antes de HU-07 lo inicializan de forma atómica al solicitar el token por primera vez. El token deja de ser válido cuando la sesión se elimina o caduca; el índice TTL existente elimina el documento de sesión.
+
+El token CSRF no es el token opaco de autenticación ni sustituye la cookie HttpOnly. El cliente lo mantiene solo en memoria y lo envía en `X-CSRF-Token` para operaciones autenticadas de escritura.
+
+## Modificación del perfil (HU-07)
+
+La colección `usuarios` conserva sus campos; no se añade un identificador de usuario enviado por el cliente ni un estado de verificación de correo en esta historia. El cambio actualiza conjuntamente `nombre` y `correo`, con normalización del correo y el índice único existente. La reautenticación de correo usa internamente `hashContrasena`; nunca devuelve ni almacena la contraseña actual enviada.
+
+Las sesiones siguen referenciando `_id` del usuario mediante `idUsuario`, no su correo. Las sesiones existentes se conservan provisionalmente en desarrollo tras el cambio. La rotación/revocación de sesiones tras reautenticación debe revisarse antes del despliegue público. El correo sin verificar solo puede cambiarse en desarrollo local; se requiere un flujo de verificación antes de habilitar el cambio en producción.
+
+La revocación impide autenticar nuevas solicitudes; no cancela una actualización que ya superó la autenticación y está ejecutándose. Esa operación admitida puede finalizar después del logout, mientras que el frontend debe descartar su respuesta privada antigua. Un aborto en el navegador solo interrumpe la espera del cliente y no garantiza cancelar la escritura del servidor.
+
+Si la respuesta de escritura se pierde o llega un `5xx`, una lectura posterior de perfil devuelve el estado observado en ese instante. No actúa como barrera frente a una actualización anterior que todavía esté en curso y pueda completarse después; el cliente puede necesitar repetir la lectura para reconciliar el estado.

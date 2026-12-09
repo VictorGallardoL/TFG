@@ -84,3 +84,55 @@ Todas las respuestas llevan `Cache-Control: no-store`. Los errores usan el forma
 | `500 Internal Server Error` | Error interno con un mensaje genérico, sin detalles de persistencia. |
 
 La respuesta omite identificadores internos, roles, contraseñas, hashes y tokens.
+
+## Token CSRF de sesión (HU-07)
+
+### `GET /api/v1/auth/csrf`
+
+Ruta autenticada de solo lectura. Usa la cookie de sesión opaca y la sesión vigente en MongoDB. Conserva la política de lecturas autenticadas: `Origin`, cuando está presente, debe coincidir exactamente con `AUTH_ORIGEN`; se rechazan `Sec-Fetch-Site: same-site` y `cross-site`, y se mantienen las restricciones de transporte. No exige que un GET legítimo incluya `Origin`.
+
+Todas las respuestas llevan `Cache-Control: no-store`.
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | Devuelve exclusivamente `{"token":"<tokenCsrf>"}`. El token aleatorio tiene al menos 32 bytes generados criptográficamente, es independiente por sesión y permanece estable durante la sesión. |
+| `401 Unauthorized` | Sesión ausente, inválida, revocada o caducada, cuenta no disponible u origen/transporte rechazado según política de lectura. |
+| `500 Internal Server Error` | Error genérico sin detalles de persistencia. |
+
+El token se asocia a la sesión en MongoDB y se inicializa de forma atómica si una sesión existente todavía no lo tiene. La revocación o expiración de la sesión invalida el token. El cliente lo mantiene solo en memoria; no se envía por URL ni se almacena en almacenamiento persistente del navegador.
+
+## Modificación del perfil (HU-07)
+
+### `PUT /api/v1/perfil`
+
+Actualiza el perfil de la sesión autenticada. No acepta identificadores de usuario en ruta, query o cuerpo. El objeto JSON debe incluir las cadenas `nombre` y `correo`; opcionalmente puede incluir `contrasenaActual` cuando el correo normalizado solicitado sea distinto del almacenado. Se rechazan propiedades adicionales. El servidor obtiene el usuario exclusivamente de la sesión vigente.
+
+El nombre y correo utilizan las reglas compartidas con el registro: nombre recortado de 1 a 100 caracteres Unicode; correo recortado, convertido a minúsculas, válido y de hasta 254 caracteres. El correo mantiene el índice único de MongoDB.
+
+Toda respuesta lleva `Cache-Control: no-store`. La respuesta satisfactoria contiene exclusivamente el perfil público:
+
+```json
+{"nombre":"Nombre actualizado","correo":"persona@example.com"}
+```
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | Perfil actualizado, incluidos casos sin cambios; responde nombre y correo persistidos. |
+| `400 Bad Request` | JSON/cuerpo inválido, campos requeridos o valores inválidos, propiedad no permitida, o contraseña requerida no proporcionada. |
+| `401 Unauthorized` | Sesión inexistente, inválida, revocada o caducada, o cuenta asociada no disponible. |
+| `403 Forbidden` | Origin ausente, nulo, malformado o distinto de `AUTH_ORIGEN`; rechazo de transporte/Fetch Metadata; token CSRF ausente, inválido o perteneciente a otra sesión; contraseña incorrecta; o cambio de correo no disponible en producción. |
+| `409 Conflict` | Correo duplicado o valores originales modificados concurrentemente antes de la actualización. No se aplica una actualización parcial. |
+| `429 Too Many Requests` | `REAUTENTICACION_LIMITADA` indica que se agotaron los cinco intentos fallidos por cuenta en quince minutos. `CAPACIDAD_REAUTENTICACION_AGOTADA` indica saturación transitoria del límite local compartido de scrypt. Incluye `Retry-After` para indicar cuándo reintentar. |
+| `500 Internal Server Error` | Error interno genérico; no revela detalles de MongoDB ni secretos. |
+
+Los errores de HU-07 incluyen `{"codigo":"<codigoSeguro>","mensaje":"<mensaje>"}` para que el cliente pueda distinguir acciones recuperables. Códigos definidos por condición: `CUERPO_INVALIDO`, `DATOS_INVALIDOS`, `SESION_INVALIDA`, `CONTRASENA_REQUERIDA`, `CONTRASENA_NO_ES_NECESARIA`, `ORIGEN_NO_PERMITIDO`, `CSRF_INVALIDO`, `REAUTENTICACION_RECHAZADA`, `CAMBIO_CORREO_NO_DISPONIBLE`, `CORREO_DUPLICADO`, `PERFIL_CONFLICTO`, `REAUTENTICACION_LIMITADA`, `CAPACIDAD_REAUTENTICACION_AGOTADA` y `ERROR_INTERNO`. No incluyen valores enviados, contraseñas, tokens, hashes, identificadores internos ni detalles del titular de otra cuenta.
+
+Antes de cualquier modificación, la API exige sesión vigente, `Origin` presente e idéntico a `AUTH_ORIGEN`, transporte permitido, rechazo de `Sec-Fetch-Site: same-site`/`cross-site` cuando esté presente, y `X-CSRF-Token` igual al token asociado a esa sesión, comprobado con comparación segura. El token se obtiene con `GET /api/v1/auth/csrf`. No se amplía la excepción CSRF temporal de HU-05 ni CORS.
+
+Si el correo normalizado cambia, la contraseña actual es obligatoria y se verifica con el hash scrypt existente. La modificación del nombre por sí sola no requiere contraseña. Los fallos no modifican ningún campo. El límite inicial es cinco intentos fallidos por cuenta cada quince minutos; su almacenamiento en memoria coordina sesiones concurrentes del mismo proceso, no instancias distribuidas. El agotamiento de capacidad de scrypt es distinto: la cola local compartida admite como máximo dos verificaciones activas y seis pendientes. Cuando está llena, responde `429 CAPACIDAD_REAUTENTICACION_AGOTADA` con `Retry-After: 1`; es una saturación transitoria del proceso, no indica que la contraseña sea incorrecta ni consume un intento fallido de esa cuenta. El cliente puede reintentar después del intervalo indicado. Este límite no constituye una cuota global entre instancias.
+
+El cambio de correo está habilitado únicamente en desarrollo local; en producción se rechaza hasta contar con verificación de la nueva dirección. Durante el desarrollo se conservan las sesiones existentes, que siguen asociadas al identificador de usuario. Los nuevos inicios de sesión usan el nuevo correo.
+
+La persistencia cambia nombre y correo con una sola operación atómica condicionada por el identificador autenticado y los valores originales leídos por el servidor. El índice único resuelve carreras de duplicidad. Las escrituras sucesivas entre pestañas no tienen versionado de perfil: si otra escritura altera los valores originales antes de la actualización, la petición devuelve `409 PERFIL_CONFLICTO`; una escritura posterior que observe esos nuevos valores puede continuar.
+
+`GET /api/v1/perfil` mantiene sin cambios el contrato de HU-06.
