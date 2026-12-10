@@ -1,7 +1,8 @@
 import { CircleAlert, CircleCheck, Eye, EyeOff, LoaderCircle, Pencil, ShieldCheck, UserRound } from "lucide-react";
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { esCorreoValido, normalizarCorreo } from "../../../shared/validacion-registro.mjs";
-import { CierreSesionContexto, plazoAutenticacion } from "../autenticacion";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { esCorreoValido, normalizarCorreo, validarRegistro } from "../../../shared/validacion-registro.mjs";
+import { CierreSesionContexto, guardarIdSesionActual, invalidarIdSesionActual, leerIdentidadSesion, observarResultadoCierreSesion, obtenerIdSesionActual, plazoAutenticacion } from "../autenticacion";
+import { useNavigate } from "react-router";
 import "../Perfil.css";
 
 type PerfilUsuario = {
@@ -21,9 +22,13 @@ type EstadoPerfil = {
 };
 
 type BorradorPerfil = PerfilUsuario & { contrasenaActual: string };
+type BorradorTrasCierre = { idCuenta: string | null; correoCuenta: string | null; borrador: PerfilUsuario | null; modoEdicion: boolean; versionCierre: number };
+type FocoErrorEdicionPendiente = { campo: "correo" | "contrasenaActual"; versionCierre: number; idCuenta: string | null };
 type ErroresFormulario = Partial<Record<"nombre" | "correo" | "contrasenaActual", string>>;
 type CamposTocados = Partial<Record<keyof ErroresFormulario, boolean>>;
 type DetalleErrorApi = { codigo?: string; mensaje?: string };
+type CamposContrasena = { contrasenaActual: string; nuevaContrasena: string; confirmacion: string };
+type EstadoSeguridad = "cerrado" | "cargandoCsrf" | "listo" | "guardando" | "incierto" | "comprobando" | "errorComprobacion" | "cerrandoSesion";
 
 function leerPerfil(datos: unknown): PerfilUsuario | null {
   if (!datos || typeof datos !== "object" || !("nombre" in datos) || !("correo" in datos)) {
@@ -116,24 +121,43 @@ function mensajeCampo(codigo: string | undefined, clave: keyof ErroresFormulario
 }
 
 export default function Perfil() {
+  const navegar = useNavigate();
   const cierreSesion = useContext(CierreSesionContexto);
   const estadoCierre = cierreSesion?.estado;
   const versionCierre = cierreSesion?.version ?? 0;
   const revalidarSesion = cierreSesion?.revalidarSesion;
   const permitirRevalidacion = cierreSesion?.permitirRevalidacion;
+  const registrarPreparadorCierreSesion = cierreSesion?.registrarPreparadorCierreSesion;
   const [intento, setIntento] = useState(0);
   const controladorActual = useRef<AbortController | null>(null);
   const controladorEdicion = useRef<AbortController | null>(null);
   const controladorDesmontaje = useRef<AbortController | null>(null);
   const secuenciaOperacion = useRef(0);
   const reconciliandoEscritura = useRef(false);
+  const focoErrorEdicionPendiente = useRef<FocoErrorEdicionPendiente | null>(null);
   const intencionFocoInicial = useRef({ pendiente: false });
   const componenteActivo = useRef({ valor: false });
   const versionCierreActual = useRef(versionCierre);
   const estadoCierreActual = useRef(estadoCierre);
+  const estadoSeguridadActual = useRef<EstadoSeguridad>("cerrado");
   const contrasenaInput = useRef<HTMLInputElement | null>(null);
   const nombreInput = useRef<HTMLInputElement | null>(null);
   const correoInput = useRef<HTMLInputElement | null>(null);
+  const actualSeguridadInput = useRef<HTMLInputElement | null>(null);
+  const nuevaSeguridadInput = useRef<HTMLInputElement | null>(null);
+  const confirmacionSeguridadInput = useRef<HTMLInputElement | null>(null);
+  const nodosContrasenaSeguridad = useRef(new Set<HTMLInputElement>());
+  const botonAbrirSeguridad = useRef<HTMLButtonElement | null>(null);
+  const bloqueoSeguridad = useRef<number | null>(null);
+  const controladorSeguridad = useRef<AbortController | null>(null);
+  const intentoSeguridad = useRef(0);
+  const borradorTrasCierre = useRef<BorradorTrasCierre | null>(null);
+  const controladorReconciliacionCierre = useRef<AbortController | null>(null);
+  const temporizadorReconciliacionCierre = useRef<number | null>(null);
+  const intentoReconciliacionCierre = useRef(0);
+  const identidadPerfilConfirmada = useRef(true);
+  const reconciliarCierreActual = useRef<() => Promise<void>>(async () => {});
+  const limpiarEdicionActual = useRef<() => void>(() => {});
   const [estado, setEstado] = useState<EstadoPerfil>({
     intento: 0,
     versionCierre: 0,
@@ -149,11 +173,137 @@ export default function Perfil() {
   const [mensajeReconciliacion, setMensajeReconciliacion] = useState("");
   const [tokenCsrf, setTokenCsrf] = useState<string | null>(null);
   const [mostrarContrasena, setMostrarContrasena] = useState(false);
+  const [mostrarActualSeguridad, setMostrarActualSeguridad] = useState(false);
+  const [mostrarNuevaSeguridad, setMostrarNuevaSeguridad] = useState(false);
+  const [mostrarConfirmacionSeguridad, setMostrarConfirmacionSeguridad] = useState(false);
+  const [formularioSeguridadAbierto, setFormularioSeguridadAbierto] = useState(false);
+  const [estadoSeguridad, setEstadoSeguridad] = useState<EstadoSeguridad>("cerrado");
+  const [camposContrasena, setCamposContrasena] = useState<CamposContrasena>({ contrasenaActual: "", nuevaContrasena: "", confirmacion: "" });
+  const [erroresContrasena, setErroresContrasena] = useState<Partial<Record<keyof CamposContrasena, string>>>({});
+  const [errorSeguridad, setErrorSeguridad] = useState("");
+  const [mensajeSeguridad, setMensajeSeguridad] = useState("");
+  const [sesionActivaVerificada, setSesionActivaVerificada] = useState(false);
+  const [ocultarDatosPorCierre, setOcultarDatosPorCierre] = useState(false);
+  const [estadoReconciliacionCierre, setEstadoReconciliacionCierre] = useState<"ninguno" | "esperando" | "comprobando" | "error">("ninguno");
+  const [errorReconciliacionCierre, setErrorReconciliacionCierre] = useState("");
+  const [avisoCierreNoConfirmado, setAvisoCierreNoConfirmado] = useState("");
+
+  const perfilActualParaCierre = estado.resultado.tipo === "cargado" ? estado.resultado.perfil : null;
+  const datosEdicionActuales = useRef({ perfil: perfilActualParaCierre, nombreBorrador: borrador.nombre, correoBorrador: borrador.correo, modoEdicion });
 
   useLayoutEffect(() => {
     versionCierreActual.current = versionCierre;
     estadoCierreActual.current = estadoCierre;
-  }, [estadoCierre, versionCierre]);
+    estadoSeguridadActual.current = estadoSeguridad;
+  }, [estadoCierre, estadoSeguridad, versionCierre]);
+
+  useLayoutEffect(() => {
+    const solicitud = focoErrorEdicionPendiente.current;
+    if (!solicitud) return;
+    if (!componenteActivo.current.valor
+      || !identidadPerfilConfirmada.current
+      || versionCierreActual.current !== solicitud.versionCierre
+      || estadoCierreActual.current === "enCurso"
+      || obtenerIdSesionActual() !== solicitud.idCuenta
+      || !modoEdicion) {
+      focoErrorEdicionPendiente.current = null;
+      return;
+    }
+
+    const entrada = solicitud.campo === "correo" ? correoInput.current : contrasenaInput.current;
+    if (!entrada?.isConnected
+      || entrada.matches(":disabled")
+      || entrada.getClientRects().length === 0
+      || estadoEscritura === "guardando"
+      || estadoEscritura === "cargandoCsrf") return;
+
+    entrada.focus();
+    focoErrorEdicionPendiente.current = null;
+  }, [errores, estadoEscritura, modoEdicion, versionCierre, estadoCierre]);
+
+  useLayoutEffect(() => {
+    if (!registrarPreparadorCierreSesion) return;
+    return registrarPreparadorCierreSesion(() => {
+      const datos = datosEdicionActuales.current;
+      const idCuenta = obtenerIdSesionActual();
+      borradorTrasCierre.current = {
+        idCuenta,
+        correoCuenta: datos.perfil ? normalizarCorreo(datos.perfil.correo) : null,
+        borrador: datos.modoEdicion ? { nombre: datos.nombreBorrador, correo: datos.correoBorrador } : null,
+        modoEdicion: datos.modoEdicion,
+        versionCierre: versionCierreActual.current + 1,
+      };
+      controladorReconciliacionCierre.current?.abort();
+      if (temporizadorReconciliacionCierre.current !== null) {
+        window.clearTimeout(temporizadorReconciliacionCierre.current);
+        temporizadorReconciliacionCierre.current = null;
+      }
+      identidadPerfilConfirmada.current = false;
+      setOcultarDatosPorCierre(true);
+      setEstadoReconciliacionCierre("esperando");
+      setErrorReconciliacionCierre("");
+      setAvisoCierreNoConfirmado("");
+      const mantenerIncertidumbre = estadoSeguridadActual.current === "incierto"
+        || estadoSeguridadActual.current === "guardando"
+        || estadoSeguridadActual.current === "comprobando"
+        || estadoSeguridadActual.current === "errorComprobacion"
+        || estadoSeguridadActual.current === "cerrandoSesion";
+      secuenciaOperacion.current += 1;
+      controladorEdicion.current?.abort();
+      controladorEdicion.current = null;
+      intencionFocoInicial.current.pendiente = false;
+      if (contrasenaInput.current) contrasenaInput.current.value = "";
+      intentoSeguridad.current += 1;
+      controladorSeguridad.current?.abort();
+      controladorSeguridad.current = null;
+      bloqueoSeguridad.current = null;
+      setModoEdicion(false);
+      setBorrador({ nombre: "", correo: "", contrasenaActual: "" });
+      setErrores({});
+      setCamposTocados({});
+      setErrorGeneral("");
+      setMensajeExito("");
+      setEstadoEscritura("inactivo");
+      setMostrarContrasena(false);
+      setCamposContrasena({ contrasenaActual: "", nuevaContrasena: "", confirmacion: "" });
+      setMostrarActualSeguridad(false);
+      setMostrarNuevaSeguridad(false);
+      setMostrarConfirmacionSeguridad(false);
+      setFormularioSeguridadAbierto(false);
+      setErroresContrasena({});
+      setTokenCsrf(null);
+      setSesionActivaVerificada(false);
+      setMensajeSeguridad("");
+      if (mantenerIncertidumbre) {
+        setEstadoSeguridad("incierto");
+        setErrorSeguridad("El cierre de sesión está en curso. El resultado del cambio de contraseña sigue sin confirmarse.");
+      } else {
+        setEstadoSeguridad("cerrado");
+        setErrorSeguridad("");
+      }
+    });
+  }, [registrarPreparadorCierreSesion]);
+
+  useEffect(() => observarResultadoCierreSesion((status, version) => {
+    const snapshot = borradorTrasCierre.current;
+    if (!snapshot || snapshot.versionCierre !== version) return;
+    if (status === 204) {
+      borradorTrasCierre.current = null;
+      setAvisoCierreNoConfirmado("");
+      setEstadoReconciliacionCierre("ninguno");
+      return;
+    }
+    if (status === 401) {
+      borradorTrasCierre.current = null;
+      setOcultarDatosPorCierre(true);
+      setEstadoReconciliacionCierre("ninguno");
+      setAvisoCierreNoConfirmado("");
+      limpiarEdicionActual.current();
+      navegar("/login", { replace: true, state: { sessionUnavailable: true } });
+      return;
+    }
+    void reconciliarCierreActual.current();
+  }), [navegar]);
 
   function operacionVigente(id: number, version: number, controlador: AbortController) {
     return componenteActivo.current.valor
@@ -181,6 +331,7 @@ export default function Perfil() {
 
   function limpiarEdicion() {
     invalidarOperacion();
+    focoErrorEdicionPendiente.current = null;
     intencionFocoInicial.current.pendiente = false;
     if (contrasenaInput.current) contrasenaInput.current.value = "";
     setModoEdicion(false);
@@ -194,6 +345,581 @@ export default function Perfil() {
     setMostrarContrasena(false);
   }
 
+  async function reconciliarSesionTrasLogout() {
+    const snapshot = borradorTrasCierre.current;
+    if (!snapshot || (controladorReconciliacionCierre.current && !controladorReconciliacionCierre.current.signal.aborted)) return;
+    controladorReconciliacionCierre.current?.abort();
+    const controlador = new AbortController();
+    controladorReconciliacionCierre.current = controlador;
+    const intento = ++intentoReconciliacionCierre.current;
+    const vigente = () => componenteActivo.current.valor
+      && intentoReconciliacionCierre.current === intento
+      && controladorReconciliacionCierre.current === controlador
+      && !controlador.signal.aborted
+      && borradorTrasCierre.current === snapshot;
+    setOcultarDatosPorCierre(true);
+    setEstadoReconciliacionCierre("comprobando");
+    setErrorReconciliacionCierre("");
+    const temporizador = window.setTimeout(() => {
+      if (!vigente()) return;
+      if (temporizadorReconciliacionCierre.current === temporizador) {
+        temporizadorReconciliacionCierre.current = null;
+      }
+      setEstadoReconciliacionCierre("error");
+      setErrorReconciliacionCierre("La comprobación de sesión tardó demasiado. Los datos del perfil siguen ocultos.");
+      controlador.abort();
+      if (controladorReconciliacionCierre.current === controlador) {
+        controladorReconciliacionCierre.current = null;
+      }
+    }, plazoAutenticacion);
+    temporizadorReconciliacionCierre.current = temporizador;
+    const limpiarYMostrarLogin = () => {
+      borradorTrasCierre.current = null;
+      invalidarIdSesionActual();
+      setOcultarDatosPorCierre(true);
+      setEstadoReconciliacionCierre("ninguno");
+      setErrorReconciliacionCierre("");
+      setAvisoCierreNoConfirmado("");
+      limpiarEdicion();
+      navegar("/login", { replace: true, state: { sessionUnavailable: true } });
+    };
+    try {
+      const sesion = await fetch("/api/v1/auth/sesion", {
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        signal: controlador.signal,
+      });
+      if (!vigente()) return;
+      if (sesion.status === 401) {
+        limpiarYMostrarLogin();
+        return;
+      }
+      if (sesion.status !== 200) {
+        if (vigente()) {
+          setEstadoReconciliacionCierre("error");
+          setErrorReconciliacionCierre("No se pudo confirmar la sesión. Los datos del perfil siguen ocultos.");
+        }
+        return;
+      }
+      const identidad = await leerIdentidadSesion(sesion, false);
+      if (!vigente()) return;
+      if (!identidad) {
+        setEstadoReconciliacionCierre("error");
+        setErrorReconciliacionCierre("No se pudo confirmar la identidad de la sesión. Los datos del perfil siguen ocultos.");
+        return;
+      }
+      guardarIdSesionActual(identidad.id);
+      if (!snapshot.idCuenta || identidad.id !== snapshot.idCuenta) {
+        limpiarYMostrarLogin();
+        return;
+      }
+      const respuestaPerfil = await fetch("/api/v1/perfil", {
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        signal: controlador.signal,
+      });
+      if (!vigente()) return;
+      if (respuestaPerfil.status === 401) {
+        limpiarYMostrarLogin();
+        return;
+      }
+      if (respuestaPerfil.status !== 200) {
+        setEstadoReconciliacionCierre("error");
+        setErrorReconciliacionCierre("No se pudo confirmar la cuenta. Los datos del perfil siguen ocultos.");
+        return;
+      }
+      const perfil = leerPerfil(await respuestaPerfil.json());
+      if (!vigente()) return;
+      if (!perfil || (snapshot.correoCuenta && normalizarCorreo(perfil.correo) !== snapshot.correoCuenta)) {
+        limpiarYMostrarLogin();
+        return;
+      }
+      setEstado({ intento: estado.intento, versionCierre: versionCierreActual.current, resultado: { tipo: "cargado", perfil } });
+      setBorrador({
+        nombre: snapshot.borrador?.nombre ?? perfil.nombre,
+        correo: snapshot.borrador?.correo ?? perfil.correo,
+        contrasenaActual: "",
+      });
+      setModoEdicion(snapshot.modoEdicion && snapshot.borrador !== null);
+      setErrores({});
+      setCamposTocados({});
+      setErrorGeneral("");
+      setTokenCsrf(null);
+      setOcultarDatosPorCierre(false);
+      identidadPerfilConfirmada.current = true;
+      setEstadoReconciliacionCierre("ninguno");
+      setErrorReconciliacionCierre("");
+      setAvisoCierreNoConfirmado("Tu sesión sigue activa; no se pudo confirmar el cierre de sesión.");
+      borradorTrasCierre.current = null;
+      if (snapshot.modoEdicion && snapshot.borrador) void cargarTokenCsrf();
+    } catch {
+      if (vigente()) {
+        setEstadoReconciliacionCierre("error");
+        setErrorReconciliacionCierre("No se pudo confirmar la sesión. Los datos del perfil siguen ocultos.");
+      }
+    } finally {
+      if (temporizadorReconciliacionCierre.current === temporizador) {
+        window.clearTimeout(temporizador);
+        temporizadorReconciliacionCierre.current = null;
+      }
+      if (controladorReconciliacionCierre.current === controlador) controladorReconciliacionCierre.current = null;
+    }
+  }
+
+  useLayoutEffect(() => {
+    datosEdicionActuales.current = { perfil: perfilActualParaCierre, nombreBorrador: borrador.nombre, correoBorrador: borrador.correo, modoEdicion };
+    limpiarEdicionActual.current = limpiarEdicion;
+    reconciliarCierreActual.current = reconciliarSesionTrasLogout;
+  });
+
+  function limpiarCamposSeguridad() {
+    if (actualSeguridadInput.current) actualSeguridadInput.current.value = "";
+    if (nuevaSeguridadInput.current) nuevaSeguridadInput.current.value = "";
+    if (confirmacionSeguridadInput.current) confirmacionSeguridadInput.current.value = "";
+    setCamposContrasena({ contrasenaActual: "", nuevaContrasena: "", confirmacion: "" });
+    setMostrarActualSeguridad(false);
+    setMostrarNuevaSeguridad(false);
+    setMostrarConfirmacionSeguridad(false);
+  }
+
+  const enlazarContrasenaActual = useCallback((entrada: HTMLInputElement | null) => {
+    if (entrada) {
+      actualSeguridadInput.current = entrada;
+      nodosContrasenaSeguridad.current.add(entrada);
+    } else {
+      const anterior = actualSeguridadInput.current;
+      if (anterior) {
+        anterior.value = "";
+        nodosContrasenaSeguridad.current.delete(anterior);
+      }
+      actualSeguridadInput.current = null;
+    }
+  }, []);
+
+  const enlazarContrasenaNueva = useCallback((entrada: HTMLInputElement | null) => {
+    if (entrada) {
+      nuevaSeguridadInput.current = entrada;
+      nodosContrasenaSeguridad.current.add(entrada);
+    } else {
+      const anterior = nuevaSeguridadInput.current;
+      if (anterior) {
+        anterior.value = "";
+        nodosContrasenaSeguridad.current.delete(anterior);
+      }
+      nuevaSeguridadInput.current = null;
+    }
+  }, []);
+
+  const enlazarConfirmacionContrasena = useCallback((entrada: HTMLInputElement | null) => {
+    if (entrada) {
+      confirmacionSeguridadInput.current = entrada;
+      nodosContrasenaSeguridad.current.add(entrada);
+    } else {
+      const anterior = confirmacionSeguridadInput.current;
+      if (anterior) {
+        anterior.value = "";
+        nodosContrasenaSeguridad.current.delete(anterior);
+      }
+      confirmacionSeguridadInput.current = null;
+    }
+  }, []);
+
+  function invalidarSeguridad() {
+    intentoSeguridad.current += 1;
+    controladorSeguridad.current?.abort();
+    controladorSeguridad.current = null;
+    bloqueoSeguridad.current = null;
+  }
+
+  function cerrarSeguridad() {
+    invalidarSeguridad();
+    const intentoDeCierre = intentoSeguridad.current;
+    limpiarCamposSeguridad();
+    setFormularioSeguridadAbierto(false);
+    setEstadoSeguridad("cerrado");
+    setErroresContrasena({});
+    setErrorSeguridad("");
+    setMensajeSeguridad("");
+    setSesionActivaVerificada(false);
+    window.requestAnimationFrame(() => {
+      if (intentoSeguridad.current === intentoDeCierre && estadoSeguridadActual.current === "cerrado") {
+        botonAbrirSeguridad.current?.focus();
+      }
+    });
+  }
+
+  function vistaSeguridadVigente(id: number, version: number) {
+    return componenteActivo.current.valor
+      && identidadPerfilConfirmada.current
+      && intentoSeguridad.current === id
+      && versionCierreActual.current === version
+      && estadoCierreActual.current !== "enCurso";
+  }
+
+  function seguridadVigente(id: number, version: number, controlador: AbortController) {
+    return componenteActivo.current.valor
+      && identidadPerfilConfirmada.current
+      && intentoSeguridad.current === id
+      && controladorSeguridad.current === controlador
+      && !controlador.signal.aborted
+      && versionCierreActual.current === version
+      && estadoCierreActual.current !== "enCurso";
+  }
+
+  function liberarSeguridad(id: number, controlador: AbortController) {
+    if (bloqueoSeguridad.current === id) bloqueoSeguridad.current = null;
+    if (controladorSeguridad.current === controlador) controladorSeguridad.current = null;
+  }
+
+  function esPropietariaSeguridad(id: number, controlador: AbortController) {
+    return intentoSeguridad.current === id && controladorSeguridad.current === controlador;
+  }
+
+  function iniciarPeticionSeguridad() {
+    controladorSeguridad.current?.abort();
+    const controlador = new AbortController();
+    const id = ++intentoSeguridad.current;
+    const version = versionCierreActual.current;
+    controladorSeguridad.current = controlador;
+    return { controlador, id, version };
+  }
+
+  function programarVencimientoSeguridad(
+    id: number,
+    version: number,
+    controlador: AbortController,
+    alVencer: () => void,
+  ) {
+    return window.setTimeout(() => {
+      if (!seguridadVigente(id, version, controlador)) return;
+      invalidarSeguridad();
+      alVencer();
+    }, plazoAutenticacion);
+  }
+
+  async function abrirCambioContrasena() {
+    if (!identidadPerfilConfirmada.current || bloqueoSeguridad.current !== null || estadoCierre === "enCurso") return;
+    setFormularioSeguridadAbierto(true);
+    setEstadoSeguridad("cargandoCsrf");
+    setErrorSeguridad("");
+    setMensajeSeguridad("");
+
+    if (tokenCsrf) {
+      setEstadoSeguridad("listo");
+      const id = intentoSeguridad.current;
+      const version = versionCierreActual.current;
+      window.requestAnimationFrame(() => {
+        if (vistaSeguridadVigente(id, version) && estadoSeguridadActual.current === "listo") actualSeguridadInput.current?.focus();
+      });
+      return;
+    }
+
+    const { controlador, id, version } = iniciarPeticionSeguridad();
+    const temporizador = programarVencimientoSeguridad(id, version, controlador, () => {
+      setEstadoSeguridad("cerrado");
+      setFormularioSeguridadAbierto(false);
+      setErrorSeguridad("La preparación de seguridad tardó demasiado. Comprueba tu conexión e inténtalo de nuevo.");
+    });
+    try {
+      const respuesta = await fetch("/api/v1/auth/csrf", {
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.any([
+          controlador.signal,
+          ...(controladorDesmontaje.current ? [controladorDesmontaje.current.signal] : []),
+        ]),
+      });
+      if (!seguridadVigente(id, version, controlador)) return;
+      if (respuesta.status === 401) {
+        const revalidacionIniciada = revalidarSesion?.(version) ?? false;
+        cerrarSeguridad();
+        if (!revalidacionIniciada) setErrorSeguridad("Tu sesión ya no está disponible. Inicia sesión de nuevo.");
+        return;
+      }
+      if (respuesta.status !== 200) {
+        setEstadoSeguridad("cerrado");
+        setFormularioSeguridadAbierto(false);
+        setErrorSeguridad("No se pudo preparar la protección de seguridad. Inténtalo de nuevo.");
+        return;
+      }
+      const datos: unknown = await respuesta.json();
+      if (!seguridadVigente(id, version, controlador)) return;
+      const token = datos && typeof datos === "object" && "token" in datos && typeof datos.token === "string"
+        ? datos.token
+        : "";
+      if (!token) {
+        setEstadoSeguridad("cerrado");
+        setFormularioSeguridadAbierto(false);
+        setErrorSeguridad("No se pudo preparar la protección de seguridad. Inténtalo de nuevo.");
+        return;
+      }
+      setTokenCsrf(token);
+      setEstadoSeguridad("listo");
+      window.requestAnimationFrame(() => {
+        if (vistaSeguridadVigente(id, version) && estadoSeguridadActual.current === "listo") actualSeguridadInput.current?.focus();
+      });
+    } catch {
+      if (seguridadVigente(id, version, controlador)) {
+        setEstadoSeguridad("cerrado");
+        setFormularioSeguridadAbierto(false);
+        setErrorSeguridad("No se pudo preparar la protección de seguridad. Comprueba tu conexión e inténtalo de nuevo.");
+      }
+    } finally {
+      window.clearTimeout(temporizador);
+      liberarSeguridad(id, controlador);
+    }
+  }
+
+  function cambiarCampoContrasena(campo: keyof CamposContrasena, valor: string) {
+    setCamposContrasena((anteriores) => ({ ...anteriores, [campo]: valor }));
+    setErroresContrasena((anteriores) => ({ ...anteriores, [campo]: undefined }));
+    setErrorSeguridad("");
+  }
+
+  function validarCambioContrasena(campos: CamposContrasena) {
+    const validacion = validarRegistro({
+      nombre: "Usuario",
+      correo: "persona@example.com",
+      contrasena: campos.nuevaContrasena,
+    });
+    const errores: Partial<Record<keyof CamposContrasena, string>> = {};
+    if (!campos.contrasenaActual) errores.contrasenaActual = "Introduce tu contraseña actual.";
+    if (validacion.errores.contrasena) errores.nuevaContrasena = validacion.errores.contrasena;
+    if (!campos.confirmacion) errores.confirmacion = "Confirma tu nueva contraseña.";
+    else if (campos.confirmacion !== campos.nuevaContrasena) errores.confirmacion = "Las contraseñas no coinciden.";
+    if (campos.contrasenaActual && campos.nuevaContrasena && campos.contrasenaActual === campos.nuevaContrasena) {
+      errores.nuevaContrasena = "La nueva contraseña debe ser distinta de la actual.";
+    }
+    return { errores, requisitos: validacion.requisitosContrasena };
+  }
+
+  async function comprobarSesionTrasResultadoIncierto() {
+    if (bloqueoSeguridad.current !== null || estadoCierre === "enCurso") return;
+    setEstadoSeguridad("comprobando");
+    setErrorSeguridad("");
+    setMensajeSeguridad("");
+    const { controlador, id, version } = iniciarPeticionSeguridad();
+    bloqueoSeguridad.current = id;
+    const temporizador = programarVencimientoSeguridad(id, version, controlador, () => {
+      setEstadoSeguridad("errorComprobacion");
+      setSesionActivaVerificada(false);
+      setErrorSeguridad("La consulta de sesión tardó demasiado. Puedes volver a consultar; el cambio de contraseña no se repetirá.");
+    });
+    try {
+      const respuesta = await fetch("/api/v1/auth/sesion", {
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.any([
+          controlador.signal,
+          ...(controladorDesmontaje.current ? [controladorDesmontaje.current.signal] : []),
+        ]),
+      });
+      if (!seguridadVigente(id, version, controlador)) return;
+      if (respuesta.status === 401) {
+        setSesionActivaVerificada(false);
+        cerrarSeguridad();
+        navegar("/login", { replace: true, state: { passwordResultUnknown: true } });
+      } else {
+        if (respuesta.status !== 200) {
+          setEstadoSeguridad("errorComprobacion");
+          setSesionActivaVerificada(false);
+          setErrorSeguridad("No se pudo comprobar la sesión. Puedes volver a consultar; el cambio de contraseña no se repetirá.");
+          return;
+        }
+        const identidad = await leerIdentidadSesion(respuesta, false);
+        if (!seguridadVigente(id, version, controlador)) return;
+        const identidadValida = Boolean(identidad);
+        if (identidad) guardarIdSesionActual(identidad.id);
+        if (identidadValida) {
+          setEstadoSeguridad("incierto");
+          setSesionActivaVerificada(true);
+          setMensajeSeguridad("La sesión sigue activa, pero eso no confirma si la contraseña se actualizó. Cierra sesión y prueba la contraseña que quieras verificar al iniciar sesión de nuevo.");
+        } else {
+          setEstadoSeguridad("errorComprobacion");
+          setSesionActivaVerificada(false);
+          setErrorSeguridad("No se pudo comprobar la sesión. Puedes volver a consultar; el cambio de contraseña no se repetirá.");
+        }
+      }
+    } catch {
+      if (seguridadVigente(id, version, controlador)) {
+        setEstadoSeguridad("errorComprobacion");
+        setSesionActivaVerificada(false);
+        setErrorSeguridad("No se pudo comprobar la sesión. Puedes volver a consultar; el cambio de contraseña no se repetirá.");
+      }
+    } finally {
+      window.clearTimeout(temporizador);
+      liberarSeguridad(id, controlador);
+    }
+  }
+
+  async function enviarCambioContrasena(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (!identidadPerfilConfirmada.current || bloqueoSeguridad.current !== null || estadoSeguridad !== "listo" || !tokenCsrf) return;
+    const validacion = validarCambioContrasena(camposContrasena);
+    setErroresContrasena(validacion.errores);
+    const primero = (Object.keys(validacion.errores) as (keyof CamposContrasena)[])
+      .find((campo) => Boolean(validacion.errores[campo]));
+    if (primero) {
+      const entradas = {
+        contrasenaActual: actualSeguridadInput.current,
+        nuevaContrasena: nuevaSeguridadInput.current,
+        confirmacion: confirmacionSeguridadInput.current,
+      };
+      window.requestAnimationFrame(() => entradas[primero]?.focus());
+      return;
+    }
+
+    const cuerpo = { contrasenaActual: camposContrasena.contrasenaActual, nuevaContrasena: camposContrasena.nuevaContrasena };
+    limpiarCamposSeguridad();
+    setErroresContrasena({});
+    setErrorSeguridad("");
+    setEstadoSeguridad("guardando");
+    const { controlador, id, version } = iniciarPeticionSeguridad();
+    bloqueoSeguridad.current = id;
+    let reconciliar = false;
+    const temporizador = programarVencimientoSeguridad(id, version, controlador, () => {
+      limpiarCamposSeguridad();
+      setEstadoSeguridad("incierto");
+      setSesionActivaVerificada(false);
+      setErrorSeguridad("No se pudo confirmar el resultado. No repitas el cambio; comprueba el estado de tu sesión.");
+      void comprobarSesionTrasResultadoIncierto();
+    });
+    try {
+      const respuesta = await fetch("/api/v1/perfil/contrasena", {
+        method: "PUT",
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": tokenCsrf },
+        body: JSON.stringify(cuerpo),
+        signal: AbortSignal.any([
+          controlador.signal,
+          ...(controladorDesmontaje.current ? [controladorDesmontaje.current.signal] : []),
+        ]),
+      });
+      if (!seguridadVigente(id, version, controlador)) return;
+      if (respuesta.status === 204) {
+        cerrarSeguridad();
+        setTokenCsrf(null);
+        navegar("/login", { replace: true, state: { passwordChanged: true } });
+        return;
+      }
+      if (respuesta.status === 401) {
+        cerrarSeguridad();
+        navegar("/login", { replace: true, state: { sessionUnavailable: true } });
+        return;
+      }
+      if (respuesta.status >= 500) {
+        limpiarCamposSeguridad();
+        setEstadoSeguridad("incierto");
+        setSesionActivaVerificada(false);
+        setErrorSeguridad("El servidor no pudo confirmar el resultado. No repitas el cambio; comprueba el estado de tu sesión.");
+        reconciliar = true;
+        return;
+      }
+      if (respuesta.status === 409) {
+        limpiarCamposSeguridad();
+        setEstadoSeguridad("incierto");
+        setSesionActivaVerificada(false);
+        setMensajeSeguridad("No se pudo confirmar el resultado del cambio. Comprueba el estado de la sesión antes de continuar.");
+        setErrorSeguridad("");
+        reconciliar = true;
+        return;
+      }
+      if (![400, 403, 429].includes(respuesta.status)) {
+        limpiarCamposSeguridad();
+        setEstadoSeguridad("incierto");
+        setSesionActivaVerificada(false);
+        setErrorSeguridad("El servidor devolvió una respuesta inesperada. No repitas el cambio; comprueba el estado de tu sesión.");
+        reconciliar = true;
+        return;
+      }
+      const detalle = leerDetalleError(await respuesta.json().catch(() => null));
+      if (!seguridadVigente(id, version, controlador)) return;
+      const mensaje = detalle.codigo === "REAUTENTICACION_RECHAZADA"
+        ? "La contraseña actual no es correcta."
+        : detalle.codigo === "REAUTENTICACION_LIMITADA" || detalle.codigo === "CAPACIDAD_REAUTENTICACION_AGOTADA"
+          ? "No se pudo comprobar la contraseña ahora. Espera un momento antes de volver a intentarlo."
+          : detalle.codigo === "CSRF_INVALIDO"
+            ? "La protección de seguridad ha caducado. Cierra el formulario y vuelve a abrirlo para actualizarla."
+          : detalle.codigo === "NUEVA_CONTRASENA_IGUAL"
+              ? "La nueva contraseña debe ser distinta de la actual."
+            : detalle.codigo === "DATOS_INVALIDOS" || detalle.codigo === "CUERPO_INVALIDO"
+              ? "Revisa los datos introducidos e inténtalo de nuevo."
+              : "No se pudo cambiar la contraseña. Revisa los datos e inténtalo de nuevo.";
+      setErrorSeguridad(mensaje);
+      setEstadoSeguridad("listo");
+      if (detalle.codigo === "REAUTENTICACION_RECHAZADA") {
+        setErroresContrasena({ contrasenaActual: mensaje });
+        window.requestAnimationFrame(() => {
+          if (vistaSeguridadVigente(id, version) && estadoSeguridadActual.current === "listo") actualSeguridadInput.current?.focus();
+        });
+      }
+      if (detalle.codigo === "CSRF_INVALIDO") setTokenCsrf(null);
+    } catch {
+      if (seguridadVigente(id, version, controlador)) {
+        limpiarCamposSeguridad();
+        setEstadoSeguridad("incierto");
+        setSesionActivaVerificada(false);
+        setErrorSeguridad("No se pudo confirmar el resultado. No repitas el cambio; comprueba el estado de tu sesión.");
+        reconciliar = true;
+      }
+    } finally {
+      window.clearTimeout(temporizador);
+      if (esPropietariaSeguridad(id, controlador)) {
+        liberarSeguridad(id, controlador);
+        if (reconciliar && componenteActivo.current.valor && versionCierreActual.current === version && estadoCierreActual.current !== "enCurso") {
+          void comprobarSesionTrasResultadoIncierto();
+        }
+      }
+    }
+  }
+
+  async function cerrarSesionYContinuar() {
+    if (bloqueoSeguridad.current !== null || estadoCierre === "enCurso" || !sesionActivaVerificada) return;
+    setEstadoSeguridad("cerrandoSesion");
+    setErrorSeguridad("");
+    setMensajeSeguridad("");
+    const { controlador, id, version } = iniciarPeticionSeguridad();
+    bloqueoSeguridad.current = id;
+    const temporizador = programarVencimientoSeguridad(id, version, controlador, () => {
+      setEstadoSeguridad("incierto");
+      setErrorSeguridad("No se pudo confirmar el cierre de sesión. Puedes volver a intentarlo o revisar el estado de la sesión.");
+    });
+    try {
+      const respuesta = await fetch("/api/v1/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.any([
+          controlador.signal,
+          ...(controladorDesmontaje.current ? [controladorDesmontaje.current.signal] : []),
+        ]),
+      });
+      if (!seguridadVigente(id, version, controlador)) return;
+      if (respuesta.status === 204) {
+        cerrarSeguridad();
+        navegar("/login", { replace: true, state: { passwordResultUnknown: true } });
+      } else {
+        setEstadoSeguridad("incierto");
+        setErrorSeguridad("No se pudo confirmar el cierre de sesión. Puedes volver a intentarlo o revisar el estado de la sesión.");
+      }
+    } catch {
+      if (seguridadVigente(id, version, controlador)) {
+        setEstadoSeguridad("incierto");
+        setErrorSeguridad("No se pudo confirmar el cierre de sesión. Puedes volver a intentarlo o revisar el estado de la sesión.");
+      }
+    } finally {
+      window.clearTimeout(temporizador);
+      liberarSeguridad(id, controlador);
+    }
+  }
+
   function marcarResultadoEscrituraIncierto(mensaje: string) {
     reconciliandoEscritura.current = true;
     setMensajeReconciliacion("La consulta mostrará el estado observado, pero la escritura anterior podría seguir procesándose.");
@@ -205,11 +931,21 @@ export default function Perfil() {
     const controladorDeCiclo = new AbortController();
     const estadoDeCiclo = componenteActivo.current;
     const intencionFoco = intencionFocoInicial.current;
+    const nodosContrasena = nodosContrasenaSeguridad.current;
     estadoDeCiclo.valor = true;
     controladorDesmontaje.current = controladorDeCiclo;
     return () => {
       estadoDeCiclo.valor = false;
+      focoErrorEdicionPendiente.current = null;
       intencionFoco.pendiente = false;
+      invalidarSeguridad();
+      controladorReconciliacionCierre.current?.abort();
+      if (temporizadorReconciliacionCierre.current !== null) {
+        window.clearTimeout(temporizadorReconciliacionCierre.current);
+        temporizadorReconciliacionCierre.current = null;
+      }
+      borradorTrasCierre.current = null;
+      for (const entrada of nodosContrasena) entrada.value = "";
       controladorDeCiclo.abort();
     };
   }, []);
@@ -316,14 +1052,6 @@ export default function Perfil() {
   }, [estadoCierre, intento, revalidarSesion, versionCierre]);
 
   useEffect(() => {
-    if (estadoCierre === "enCurso") {
-      // Al iniciar el cierre hay que vaciar inmediatamente borrador, contraseña y CSRF antes de cualquier nuevo render privado.
-      // oxlint-disable-next-line react/set-state-in-effect
-      limpiarEdicion();
-    }
-  }, [estadoCierre]);
-
-  useEffect(() => {
     if (!modoEdicion || !intencionFocoInicial.current.pendiente) return;
 
     function observarFocoElegido(evento: FocusEvent) {
@@ -372,6 +1100,7 @@ export default function Perfil() {
   }
 
   async function cargarTokenCsrf() {
+    if (!identidadPerfilConfirmada.current) return;
     setErrorGeneral("");
     setEstadoEscritura("cargandoCsrf");
     const { controlador, id, version } = iniciarOperacion();
@@ -434,6 +1163,8 @@ export default function Perfil() {
   }
 
   function comenzarEdicion(perfil: PerfilUsuario) {
+    if (!identidadPerfilConfirmada.current) return;
+    focoErrorEdicionPendiente.current = null;
     intencionFocoInicial.current.pendiente = true;
     setMensajeExito("");
     setErrorGeneral("");
@@ -455,6 +1186,7 @@ export default function Perfil() {
   }
 
   function cambiarBorrador(campo: "nombre" | "correo" | "contrasenaActual", valor: string) {
+    focoErrorEdicionPendiente.current = null;
     setBorrador((anterior) => ({ ...anterior, [campo]: valor }));
     setCamposTocados((anteriores) => ({ ...anteriores, [campo]: true }));
     setErrores((anteriores) => ({ ...anteriores, [campo]: undefined }));
@@ -474,11 +1206,14 @@ export default function Perfil() {
 
   async function enviarFormulario(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
+    if (!identidadPerfilConfirmada.current) return;
     if (estadoVisible.tipo !== "cargado"
       || estadoEscritura === "guardando"
       || estadoEscritura === "cargandoCsrf"
       || estadoEscritura === "incierto"
       || estadoEscritura === "conflicto") return;
+
+    focoErrorEdicionPendiente.current = null;
 
     const perfilOriginal = estadoVisible.perfil;
     const validacion = validarBorrador(borrador, normalizarCorreo(borrador.correo) !== normalizarCorreo(perfilOriginal.correo));
@@ -576,13 +1311,13 @@ export default function Perfil() {
         : undefined;
       const errorCorreo = mensajeCampo(detalle.codigo, "correo");
       if (errorPassword) {
+        focoErrorEdicionPendiente.current = { campo: "contrasenaActual", versionCierre: version, idCuenta: obtenerIdSesionActual() };
         setErrores({ contrasenaActual: errorPassword });
         setCamposTocados((anteriores) => ({ ...anteriores, contrasenaActual: true }));
-        window.requestAnimationFrame(() => contrasenaInput.current?.focus());
       } else if (errorCorreo) {
+        focoErrorEdicionPendiente.current = { campo: "correo", versionCierre: version, idCuenta: obtenerIdSesionActual() };
         setErrores({ correo: errorCorreo });
         setCamposTocados((anteriores) => ({ ...anteriores, correo: true }));
-        window.requestAnimationFrame(() => correoInput.current?.focus());
       } else {
         setErrorGeneral(mensajeError(detalle.codigo, respuesta.status));
       }
@@ -617,9 +1352,18 @@ export default function Perfil() {
     && (borrador.nombre.trim() !== estadoVisible.perfil.nombre
       || normalizarCorreo(borrador.correo) !== normalizarCorreo(estadoVisible.perfil.correo));
   const hayErroresValidacion = Object.values(validacionActual.errores).some(Boolean);
+  const validacionSeguridad = validarCambioContrasena(camposContrasena);
+  const cambiandoContrasena = estadoSeguridad === "guardando";
+  const comprobandoSeguridad = estadoSeguridad === "comprobando";
+  const resultadoSeguridadIncierto = estadoSeguridad === "incierto"
+    || estadoSeguridad === "comprobando"
+    || estadoSeguridad === "errorComprobacion"
+    || estadoSeguridad === "cerrandoSesion";
+  const ocultarDatosPerfil = resultadoSeguridadIncierto || ocultarDatosPorCierre;
+  const erroresSeguridadVisibles = erroresContrasena;
 
   return (
-    <section className="panel-pagina perfil-pagina" aria-labelledby="perfil-titulo" aria-busy={estadoVisible.tipo === "cargando" || guardando || cargandoEdicion}>
+    <section className="panel-pagina perfil-pagina" aria-labelledby="perfil-titulo" aria-busy={estadoVisible.tipo === "cargando" || guardando || cargandoEdicion || cambiandoContrasena || comprobandoSeguridad}>
       <h1 id="perfil-titulo">Mi perfil</h1>
       <p>Consulta y gestiona la información asociada a tu cuenta</p>
 
@@ -632,7 +1376,7 @@ export default function Perfil() {
             <h2>Datos de la cuenta</h2>
             <p>{modoEdicion ? "Modifica tu información personal" : "Información personal"}</p>
           </div>
-          {estadoVisible.tipo === "cargado" && !modoEdicion && (
+          {estadoVisible.tipo === "cargado" && !modoEdicion && !ocultarDatosPerfil && (
             <button
               className="perfil-boton perfil-boton-secundario perfil-editar"
               type="button"
@@ -644,14 +1388,34 @@ export default function Perfil() {
           )}
         </div>
 
-        {estadoVisible.tipo === "cargando" && (
+        {ocultarDatosPerfil && (
+          <p className="perfil-estado" role="status">
+            Se han ocultado los datos del perfil hasta confirmar el estado de la sesión.
+          </p>
+        )}
+        {ocultarDatosPorCierre && estadoReconciliacionCierre === "comprobando" && (
+          <p className="perfil-estado" role="status">Comprobando la sesión para proteger los datos del perfil…</p>
+        )}
+        {ocultarDatosPorCierre && estadoReconciliacionCierre === "error" && (
+          <div className="perfil-recuperacion-cierre">
+            <p className="perfil-error-general" role="alert">{errorReconciliacionCierre}</p>
+            <button className="perfil-boton perfil-boton-secundario" type="button" onClick={() => void reconciliarCierreActual.current()}>
+              Reintentar comprobación de sesión
+            </button>
+          </div>
+        )}
+        {avisoCierreNoConfirmado && !ocultarDatosPerfil && (
+          <p className="perfil-aviso-seguridad perfil-aviso-cierre" role="status">{avisoCierreNoConfirmado}</p>
+        )}
+
+        {!ocultarDatosPerfil && estadoVisible.tipo === "cargando" && (
           <p className="perfil-estado" role="status">
             <LoaderCircle className="perfil-cargando" size={19} aria-hidden="true" />
             Cargando los datos de tu perfil…
           </p>
         )}
 
-        {estadoVisible.tipo === "error" && (
+        {!ocultarDatosPerfil && estadoVisible.tipo === "error" && (
           <div className="perfil-error" role="alert">
             <p>
               <CircleAlert size={19} aria-hidden="true" />
@@ -665,7 +1429,7 @@ export default function Perfil() {
 
         {mensajeReconciliacion && <p className="perfil-estado perfil-reconciliacion" role="status">{mensajeReconciliacion}</p>}
 
-        {estadoVisible.tipo === "cargado" && !modoEdicion && (
+        {!ocultarDatosPerfil && estadoVisible.tipo === "cargado" && !modoEdicion && (
           <>
             <dl className="perfil-datos">
               <div className="perfil-dato">
@@ -680,7 +1444,7 @@ export default function Perfil() {
           </>
         )}
 
-        {estadoVisible.tipo === "cargado" && modoEdicion && (
+        {!ocultarDatosPerfil && estadoVisible.tipo === "cargado" && modoEdicion && (
           <form className="perfil-formulario" onSubmit={(evento) => void enviarFormulario(evento)} noValidate>
             <fieldset disabled={guardando || cargandoEdicion || escrituraBloqueada} aria-busy={guardando || cargandoEdicion || escrituraBloqueada}>
               <div className="perfil-campo">
@@ -799,6 +1563,148 @@ export default function Perfil() {
 
         {mensajeExito && <p className="perfil-exito" role="status"><CircleCheck size={19} aria-hidden="true" />{mensajeExito}</p>}
       </div>
+
+      <section className="panel-tarjeta perfil-tarjeta perfil-seguridad" aria-labelledby="perfil-seguridad-titulo" aria-busy={cambiandoContrasena || comprobandoSeguridad || estadoSeguridad === "cargandoCsrf"}>
+        <div className="perfil-identidad">
+          <span className="perfil-avatar" aria-hidden="true"><ShieldCheck size={25} /></span>
+          <div className="perfil-identidad-texto">
+            <h2 id="perfil-seguridad-titulo">Seguridad</h2>
+            <p>Actualiza la contraseña que utilizas para acceder</p>
+          </div>
+        </div>
+
+        <p className="perfil-aviso-seguridad">Al cambiar tu contraseña, se cerrará la sesión en todos tus dispositivos.</p>
+
+        {!ocultarDatosPerfil && !formularioSeguridadAbierto && !resultadoSeguridadIncierto && (
+          <button ref={botonAbrirSeguridad} className="perfil-boton perfil-boton-principal perfil-abrir-seguridad" type="button" onClick={() => void abrirCambioContrasena()}>
+            Cambiar contraseña
+          </button>
+        )}
+
+        {estadoSeguridad === "cargandoCsrf" && (
+          <div className="perfil-seguridad-carga">
+            <p className="perfil-estado" role="status"><LoaderCircle className="perfil-cargando" size={19} aria-hidden="true" />Preparando el formulario seguro…</p>
+            <button className="perfil-boton perfil-boton-secundario" type="button" onClick={cerrarSeguridad}>Cancelar</button>
+          </div>
+        )}
+
+        {formularioSeguridadAbierto && (estadoSeguridad === "listo" || cambiandoContrasena) && (
+          <form className="perfil-formulario" onSubmit={(evento) => void enviarCambioContrasena(evento)} noValidate>
+            <fieldset disabled={cambiandoContrasena} aria-busy={cambiandoContrasena}>
+              <div className="perfil-campo">
+                <label htmlFor="seguridad-contrasena-actual">Contraseña actual</label>
+                <div className="perfil-password-control">
+                  <input
+                    ref={enlazarContrasenaActual}
+                    id="seguridad-contrasena-actual"
+                    name="contrasenaActual"
+                    type={mostrarActualSeguridad ? "text" : "password"}
+                    autoComplete="current-password"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={camposContrasena.contrasenaActual}
+                    aria-invalid={Boolean(erroresSeguridadVisibles.contrasenaActual)}
+                    aria-describedby={erroresSeguridadVisibles.contrasenaActual ? "seguridad-actual-error" : undefined}
+                    required
+                    onChange={(evento) => cambiarCampoContrasena("contrasenaActual", evento.currentTarget.value)}
+                  />
+                  <button className="perfil-password-toggle" type="button" aria-controls="seguridad-contrasena-actual" aria-label={mostrarActualSeguridad ? "Ocultar contraseña actual" : "Mostrar contraseña actual"} aria-pressed={mostrarActualSeguridad} onClick={() => setMostrarActualSeguridad((visible) => !visible)}>
+                    {mostrarActualSeguridad ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+                  </button>
+                </div>
+                {erroresSeguridadVisibles.contrasenaActual && <p className="perfil-error-campo" id="seguridad-actual-error">{erroresSeguridadVisibles.contrasenaActual}</p>}
+              </div>
+
+              <div className="perfil-campo">
+                <label htmlFor="seguridad-contrasena-nueva">Nueva contraseña</label>
+                <div className="perfil-password-control">
+                  <input
+                    ref={enlazarContrasenaNueva}
+                    id="seguridad-contrasena-nueva"
+                    name="nuevaContrasena"
+                    type={mostrarNuevaSeguridad ? "text" : "password"}
+                    autoComplete="new-password"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    maxLength={256}
+                    value={camposContrasena.nuevaContrasena}
+                    aria-invalid={Boolean(erroresSeguridadVisibles.nuevaContrasena)}
+                    aria-describedby={erroresSeguridadVisibles.nuevaContrasena
+                      ? "seguridad-requisitos seguridad-nueva-error"
+                      : "seguridad-requisitos"}
+                    required
+                    onChange={(evento) => cambiarCampoContrasena("nuevaContrasena", evento.currentTarget.value)}
+                  />
+                  <button className="perfil-password-toggle" type="button" aria-controls="seguridad-contrasena-nueva" aria-label={mostrarNuevaSeguridad ? "Ocultar nueva contraseña" : "Mostrar nueva contraseña"} aria-pressed={mostrarNuevaSeguridad} onClick={() => setMostrarNuevaSeguridad((visible) => !visible)}>
+                    {mostrarNuevaSeguridad ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+                  </button>
+                </div>
+                <ul className="perfil-requisitos" id="seguridad-requisitos" aria-label="Requisitos de la contraseña" aria-live="polite" aria-relevant="text">
+                  {([
+                    ["minimo", "Al menos 12 caracteres"],
+                    ["mayuscula", "Una letra mayúscula"],
+                    ["minuscula", "Una letra minúscula"],
+                    ["numeroOEspecial", "Un número o un carácter especial"],
+                  ] as const).map(([requisito, etiqueta]) => (
+                    <li key={requisito} data-cumplido={validacionSeguridad.requisitos[requisito] || undefined}>
+                      {validacionSeguridad.requisitos[requisito] ? <CircleCheck size={15} aria-hidden="true" /> : <span aria-hidden="true" className="perfil-requisito-punto" />}
+                      <span>{etiqueta}</span>
+                      <span className="perfil-solo-lector">{validacionSeguridad.requisitos[requisito] ? "Cumplido" : "Pendiente"}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="perfil-mensaje-campo" aria-live="polite">
+                  {erroresSeguridadVisibles.nuevaContrasena && <p className="perfil-error-campo" id="seguridad-nueva-error">{erroresSeguridadVisibles.nuevaContrasena}</p>}
+                </div>
+              </div>
+
+              <div className="perfil-campo">
+                <label htmlFor="seguridad-confirmacion">Confirma la nueva contraseña</label>
+                <div className="perfil-password-control">
+                  <input
+                    ref={enlazarConfirmacionContrasena}
+                    id="seguridad-confirmacion"
+                    name="confirmacion"
+                    type={mostrarConfirmacionSeguridad ? "text" : "password"}
+                    autoComplete="new-password"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    maxLength={256}
+                    value={camposContrasena.confirmacion}
+                    aria-invalid={Boolean(erroresSeguridadVisibles.confirmacion)}
+                    aria-describedby={erroresSeguridadVisibles.confirmacion ? "seguridad-confirmacion-error" : undefined}
+                    required
+                    onChange={(evento) => cambiarCampoContrasena("confirmacion", evento.currentTarget.value)}
+                  />
+                  <button className="perfil-password-toggle" type="button" aria-controls="seguridad-confirmacion" aria-label={mostrarConfirmacionSeguridad ? "Ocultar confirmación de contraseña" : "Mostrar confirmación de contraseña"} aria-pressed={mostrarConfirmacionSeguridad} onClick={() => setMostrarConfirmacionSeguridad((visible) => !visible)}>
+                    {mostrarConfirmacionSeguridad ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+                  </button>
+                </div>
+                {erroresSeguridadVisibles.confirmacion && <p className="perfil-error-campo" id="seguridad-confirmacion-error">{erroresSeguridadVisibles.confirmacion}</p>}
+              </div>
+            </fieldset>
+
+            {cambiandoContrasena && <p className="perfil-estado" role="status"><LoaderCircle className="perfil-cargando" size={19} aria-hidden="true" />Cambiando contraseña…</p>}
+            {errorSeguridad && <p className="perfil-error-general" role="alert"><CircleAlert size={18} aria-hidden="true" />{errorSeguridad}</p>}
+            <div className="perfil-acciones">
+              <button className="perfil-boton perfil-boton-secundario" type="button" onClick={cerrarSeguridad} disabled={cambiandoContrasena}>Cancelar</button>
+              <button className="perfil-boton perfil-boton-principal" type="submit" disabled={cambiandoContrasena || !tokenCsrf}>Guardar contraseña</button>
+            </div>
+          </form>
+        )}
+
+        {resultadoSeguridadIncierto && (
+          <div className="perfil-seguridad-incierta">
+            <p className="perfil-error-general" role="alert"><CircleAlert size={18} aria-hidden="true" />{errorSeguridad || "El resultado del cambio no está confirmado."}</p>
+            {mensajeSeguridad && <p className="perfil-aviso-seguridad" role="status">{mensajeSeguridad}</p>}
+            {comprobandoSeguridad && <p className="perfil-estado" role="status"><LoaderCircle className="perfil-cargando" size={19} aria-hidden="true" />Comprobando el estado de la sesión…</p>}
+            {estadoSeguridad === "cerrandoSesion" && <p className="perfil-estado" role="status"><LoaderCircle className="perfil-cargando" size={19} aria-hidden="true" />Cerrando sesión…</p>}
+            {estadoSeguridad !== "comprobando" && estadoSeguridad !== "cerrandoSesion" && <button className="perfil-boton perfil-boton-secundario" type="button" onClick={() => void comprobarSesionTrasResultadoIncierto()}>Revisar el estado de la sesión</button>}
+            {sesionActivaVerificada && estadoSeguridad === "incierto" && <button className="perfil-boton perfil-boton-secundario" type="button" onClick={() => void cerrarSesionYContinuar()}>Cerrar sesión e ir al inicio de sesión</button>}
+          </div>
+        )}
+        {errorSeguridad && !resultadoSeguridadIncierto && estadoSeguridad !== "listo" && <p className="perfil-error-general" role="alert"><CircleAlert size={18} aria-hidden="true" />{errorSeguridad}</p>}
+      </section>
     </section>
   );
 }

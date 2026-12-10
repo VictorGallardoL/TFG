@@ -28,6 +28,27 @@ function identificarUsuario({ _id, rol }) {
   return { id: _id.toString(), rol };
 }
 
+export function normalizarVersionCredenciales(documento) {
+  if (!documento || typeof documento !== "object") return null;
+  if (!Object.hasOwn(documento, "versionCredenciales")) return 0;
+
+  const version = documento.versionCredenciales;
+  return Number.isSafeInteger(version) && version >= 0 ? version : null;
+}
+
+function opcionesCookieSesion(configuracion) {
+  return {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: configuracion.cookieSegura,
+    path: "/",
+  };
+}
+
+export function expirarCookieSesion(respuesta, configuracion) {
+  return respuesta.clearCookie(configuracion.nombreCookie, opcionesCookieSesion(configuracion));
+}
+
 function calcularHashToken(token) {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -61,7 +82,9 @@ export function crearMiddlewareSesion({ configuracion, usuarios, sesiones }, { i
 
     const sesion = await sesiones.buscarSesionVigente({ hashToken: calcularHashToken(token), ahora: new Date() });
     const usuario = sesion && await usuarios.buscarIdentidadPorId(sesion.idUsuario);
-    if (!usuario) {
+    const versionSesion = normalizarVersionCredenciales(sesion);
+    const versionUsuario = normalizarVersionCredenciales(usuario);
+    if (!usuario || versionSesion === null || versionUsuario === null || versionSesion !== versionUsuario) {
       return respuesta.status(401).json(incluirCodigoError
         ? { codigo: "SESION_INVALIDA", mensaje: mensajeSesion }
         : { mensaje: mensajeSesion });
@@ -70,6 +93,7 @@ export function crearMiddlewareSesion({ configuracion, usuarios, sesiones }, { i
     respuesta.locals.usuario = identificarUsuario(usuario);
     respuesta.locals.idUsuario = sesion.idUsuario;
     respuesta.locals.idSesion = sesion._id;
+    respuesta.locals.versionCredenciales = versionUsuario;
     return siguiente();
   };
 }
@@ -123,12 +147,7 @@ export function crearMiddlewareCsrf({ sesiones }) {
 export function crearRutasAutenticacion(autenticacion, leerJson) {
   const { configuracion, usuarios, sesiones } = autenticacion;
   const rutas = Router();
-  const opcionesCookie = {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: configuracion.cookieSegura,
-    path: "/",
-  };
+  const opcionesCookie = opcionesCookieSesion(configuracion);
 
   function leerLogin(peticion, respuesta, siguiente) {
     if (!origenPermitido(peticion, configuracion, true)) {
@@ -153,20 +172,46 @@ export function crearRutasAutenticacion(autenticacion, leerJson) {
     }
 
     const usuario = await usuarios.buscarUsuarioPorCorreo(correo);
+    const versionCredenciales = normalizarVersionCredenciales(usuario);
     const coincide = await verificarContrasena(contrasena, usuario?.hashContrasena);
-    if (!usuario || !coincide) {
+    if (!usuario || versionCredenciales === null || !coincide) {
       return respuesta.status(401).json({ mensaje: mensajeCredenciales });
     }
 
     const identidad = identificarUsuario(usuario);
     const token = randomBytes(32).toString("base64url");
+    const hashToken = calcularHashToken(token);
     const fechaCreacion = new Date();
     await sesiones.crearSesion({
       idUsuario: usuario._id,
-      hashToken: calcularHashToken(token),
+      hashToken,
+      versionCredenciales,
       fechaCreacion,
       fechaExpiracion: new Date(fechaCreacion.getTime() + configuracion.duracionMs),
     });
+
+    let usuarioConfirmado;
+    try {
+      usuarioConfirmado = await usuarios.buscarPerfilParaActualizarPorId(usuario._id);
+    } catch (error) {
+      try {
+        await sesiones.eliminarSesionPorHashToken(hashToken);
+      } catch {
+        // Sin cookie emitida, una sesión huérfana no revela el token original.
+      }
+      throw error;
+    }
+
+    const versionConfirmada = normalizarVersionCredenciales(usuarioConfirmado);
+    if (!usuarioConfirmado || usuarioConfirmado.hashContrasena !== usuario.hashContrasena
+      || versionConfirmada !== versionCredenciales) {
+      try {
+        await sesiones.eliminarSesionPorHashToken(hashToken);
+      } catch {
+        // La versión vieja impide autenticar la sesión aunque no pueda borrarse aquí.
+      }
+      return respuesta.status(401).json({ mensaje: mensajeCredenciales });
+    }
 
     return respuesta.cookie(configuracion.nombreCookie, token, opcionesCookie)
       .status(200).json({ usuario: identidad });
@@ -196,7 +241,7 @@ export function crearRutasAutenticacion(autenticacion, leerJson) {
       await sesiones.eliminarSesionPorHashToken(calcularHashToken(token));
     }
 
-    return respuesta.clearCookie(configuracion.nombreCookie, opcionesCookie).status(204).end();
+    return expirarCookieSesion(respuesta, configuracion).status(204).end();
   });
 
   rutas.use((_error, _peticion, respuesta, siguiente) => {

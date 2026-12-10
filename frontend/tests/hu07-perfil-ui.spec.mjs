@@ -39,7 +39,7 @@ test("HU07-E10 foco natural útil después del CSRF y conservación del foco del
     await expect(nombre).toBeFocused();
     await expect(nombre).toBeVisible();
     // A distinct second edit cycle verifies that completion does not steal focus
-    // after the user deliberately moves to an always enabled navigation control.
+    // after the user uses Tab to reach an always enabled accessible action control.
     await page.getByRole("button", { name: "Cancelar", exact: true }).click();
     await page.unroute("**/api/v1/auth/csrf");
     const llegadaB = deferred();
@@ -51,7 +51,7 @@ test("HU07-E10 foco natural útil después del CSRF y conservación del foco del
     });
     await page.getByRole("button", { name: "Editar datos", exact: true }).click();
     await llegadaB.promise;
-    const destinoUsuario = page.getByRole("button", { name: "Cerrar sesión", exact: true });
+    const destinoUsuario = page.getByRole("button", { name: "Cambiar contraseña", exact: true });
     for (let paso = 0; paso < 20 && !(await destinoUsuario.evaluate((elemento) => elemento === document.activeElement)); paso += 1) {
       await page.keyboard.press("Tab");
     }
@@ -149,7 +149,8 @@ test('HU07-E09 envío único aun con submit programático mientras guarda',async
   try{await editar(page);await nombre(page).fill('Nuevo');await guardar(page).click();await llegada.promise;await expect(nombre(page)).toBeDisabled();await page.locator('form').evaluate(f=>{f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});await page.keyboard.press('Enter');expect(s.puts).toHaveLength(1);gate.resolve();await expect(exito(page)).toBeVisible();}finally{gate.resolve();}
 });
 test('HU07-E11 error específico enfoca correo y contraseña',async({page})=>{
-  const s=await escenario(page);await editar(page);await cambiarCorreo(page);s.onPut=r=>r.fulfill({status:409,json:{codigo:'CORREO_DUPLICADO'}});await guardar(page).click();await expect(correo(page)).toBeFocused();
+  const s=await escenario(page);await editar(page);await cambiarCorreo(page);
+  s.onPut=r=>r.fulfill({status:409,json:{codigo:'CORREO_DUPLICADO'}});await guardar(page).click();await expect(correo(page)).toBeFocused();
   await correo(page).fill('otro@example.test');await password(page).fill('incorrecta');s.onPut=r=>r.fulfill({status:403,json:{codigo:'REAUTENTICACION_RECHAZADA'}});await guardar(page).click();await expect(password(page)).toBeFocused();
 });
 
@@ -217,7 +218,7 @@ test('HU07-E17 respuestas privadas viejas tras logout correcto fallido cambio cu
         await page.goto(app.url+'/login');await page.route('**/api/v1/auth/sesion',r=>r.fulfill({json:{usuario:{id:'otra-cuenta',rol:'USER'}}}));s.perfil={nombre:'Cuenta B',correo:'cuenta-b@example.test'};await page.goto(app.url+'/app/perfil');await expect(page.getByText('Cuenta B',{exact:true})).toBeVisible();
       }else {await page.getByRole('link',{name:'Panel principal',exact:true}).click();await expect(page).toHaveURL(app.url+'/app');}
       gate.resolve();await expect(page.getByText('MARCADOR PRIVADO ANTIGUO',{exact:true})).toHaveCount(0);
-      if(fase==='logout-error'){recuperar.resolve();await expect(page.getByText(perfil.nombre,{exact:true})).toBeVisible();}
+      if(fase==='logout-error'){recuperar.resolve();await expect(nombre(page)).toHaveValue('Cambio pendiente');}
     }finally{gate.resolve();recuperar.resolve();}
   }
 });

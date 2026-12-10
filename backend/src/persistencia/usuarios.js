@@ -9,7 +9,7 @@ export class CorreoDuplicadoError extends Error {
 }
 
 export async function conectarUsuarios({ uri, nombreBase }) {
-  const cliente = new MongoClient(uri);
+  const cliente = new MongoClient(uri, { readPreference: "primary" });
 
   try {
     await cliente.connect();
@@ -21,7 +21,7 @@ export async function conectarUsuarios({ uri, nombreBase }) {
       async crearUsuario({ nombre, correo, hashContrasena }) {
         try {
           await usuarios.insertOne(
-            { nombre, correo, hashContrasena, rol: "USER" },
+            { nombre, correo, hashContrasena, versionCredenciales: 0, rol: "USER" },
             { forceServerObjectId: true, writeConcern: { w: 1 } },
           );
         } catch (error) {
@@ -40,13 +40,13 @@ export async function conectarUsuarios({ uri, nombreBase }) {
       buscarUsuarioPorCorreo(correo) {
         return usuarios.findOne(
           { correo },
-          { projection: { _id: 1, rol: 1, hashContrasena: 1 } },
+          { projection: { _id: 1, rol: 1, hashContrasena: 1, versionCredenciales: 1 } },
         );
       },
       buscarIdentidadPorId(idUsuario) {
         return usuarios.findOne(
           { _id: idUsuario },
-          { projection: { _id: 1, rol: 1 } },
+          { projection: { _id: 1, rol: 1, versionCredenciales: 1 } },
         );
       },
       buscarPerfilPorId(idUsuario) {
@@ -58,8 +58,46 @@ export async function conectarUsuarios({ uri, nombreBase }) {
       buscarPerfilParaActualizarPorId(idUsuario) {
         return usuarios.findOne(
           { _id: idUsuario },
-          { projection: { _id: 0, nombre: 1, correo: 1, hashContrasena: 1 } },
+          { projection: { _id: 0, nombre: 1, correo: 1, hashContrasena: 1, versionCredenciales: 1 } },
         );
+      },
+      async actualizarContrasenaCondicionalmente({
+        idUsuario,
+        hashContrasenaAnterior,
+        versionCredencialesAnterior,
+        hashContrasenaNueva,
+        versionCredencialesNueva,
+      }) {
+        if (!Number.isSafeInteger(versionCredencialesAnterior)
+          || versionCredencialesAnterior < 0
+          || versionCredencialesAnterior === Number.MAX_SAFE_INTEGER
+          || versionCredencialesNueva !== versionCredencialesAnterior + 1
+          || typeof hashContrasenaAnterior !== "string"
+          || typeof hashContrasenaNueva !== "string") {
+          return false;
+        }
+
+        const filtro = { _id: idUsuario, hashContrasena: hashContrasenaAnterior };
+        if (versionCredencialesAnterior === 0) {
+          filtro.$or = [
+            { versionCredenciales: 0 },
+            { versionCredenciales: { $exists: false } },
+          ];
+        } else {
+          filtro.versionCredenciales = versionCredencialesAnterior;
+        }
+
+        const resultado = await usuarios.updateOne(
+          filtro,
+          {
+            $set: {
+              hashContrasena: hashContrasenaNueva,
+              versionCredenciales: versionCredencialesNueva,
+            },
+          },
+          { writeConcern: { w: "majority" } },
+        );
+        return resultado.matchedCount === 1;
       },
       async actualizarPerfilCondicionalmente({
         idUsuario,
@@ -67,10 +105,25 @@ export async function conectarUsuarios({ uri, nombreBase }) {
         correoOriginal,
         nombre,
         correo,
+        versionCredenciales,
       }) {
+        if (!Number.isSafeInteger(versionCredenciales) || versionCredenciales < 0) {
+          return null;
+        }
+
+        const filtro = { _id: idUsuario, nombre: nombreOriginal, correo: correoOriginal };
+        if (versionCredenciales === 0) {
+          filtro.$or = [
+            { versionCredenciales: 0 },
+            { versionCredenciales: { $exists: false } },
+          ];
+        } else {
+          filtro.versionCredenciales = versionCredenciales;
+        }
+
         try {
           return await usuarios.findOneAndUpdate(
-            { _id: idUsuario, nombre: nombreOriginal, correo: correoOriginal },
+            filtro,
             { $set: { nombre, correo } },
             {
               projection: { _id: 0, nombre: 1, correo: 1 },

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Navigate, useLocation } from "react-router";
-import { CierreSesionContexto, useCierreSesion, useComprobacionSesion } from "../autenticacion";
+import { CierreSesionContexto, registrarPreparadorCierreSesion, useCierreSesion, useComprobacionSesion } from "../autenticacion";
 import "../App.css";
 import "../Registro.css";
 
@@ -75,6 +75,7 @@ function ComprobarSesion({
           cerrarSesion,
           revalidarSesion: revalidarPerfil,
           permitirRevalidacion,
+          registrarPreparadorCierreSesion,
         }}
       >
         {children}

@@ -193,10 +193,11 @@ describe("Registro mediante Express y MongoDB local", () => {
 
     const usuario = await usuarios.findOne({ correo: correo.toLowerCase() });
     assert.ok(usuario?._id instanceof ObjectId);
-    assert.deepEqual(Object.keys(usuario).sort(), ["_id", "correo", "hashContrasena", "nombre", "rol"]);
+    assert.deepEqual(Object.keys(usuario).sort(), ["_id", "correo", "hashContrasena", "nombre", "rol", "versionCredenciales"]);
     assert.equal(usuario.nombre, "Alicia  Peña");
     assert.equal(usuario.correo, correo.toLowerCase());
     assert.equal(usuario.rol, "USER");
+    assert.equal(usuario.versionCredenciales, 0);
     assert.match(usuario.hashContrasena, /^scrypt\$1\$32768\$8\$3\$/);
     assertSinDatosSensibles(JSON.stringify(usuario), [registro.contrasena, registro.contrasena.trim()]);
     assertSinDatosSensibles(JSON.stringify(respuesta.cuerpo), [

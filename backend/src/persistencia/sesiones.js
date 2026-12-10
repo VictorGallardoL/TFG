@@ -8,16 +8,21 @@ export async function conectarSesiones(base) {
   ]);
 
   return {
-    async crearSesion({ idUsuario, hashToken, fechaCreacion, fechaExpiracion }) {
+    async crearSesion({ idUsuario, hashToken, fechaCreacion, fechaExpiracion, versionCredenciales }) {
+      const versionPersistida = versionCredenciales === undefined ? 0 : versionCredenciales;
+      if (!Number.isSafeInteger(versionPersistida) || versionPersistida < 0) {
+        throw new TypeError("La versión de credenciales de la sesión no es válida.");
+      }
+
       await sesiones.insertOne(
-        { idUsuario, hashToken, fechaCreacion, fechaExpiracion },
+        { idUsuario, hashToken, fechaCreacion, fechaExpiracion, versionCredenciales: versionPersistida },
         { forceServerObjectId: true },
       );
     },
     buscarSesionVigente({ hashToken, ahora }) {
       return sesiones.findOne(
         { hashToken, fechaExpiracion: { $gt: ahora } },
-        { projection: { _id: 1, idUsuario: 1 } },
+        { projection: { _id: 1, idUsuario: 1, versionCredenciales: 1 } },
       );
     },
     async obtenerOCrearTokenCsrf(idSesion, ahora) {
