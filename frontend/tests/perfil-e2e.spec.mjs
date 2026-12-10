@@ -398,39 +398,55 @@ test("HU06-E08 logout fallido oculta los datos hasta una lectura nueva de la ses
   expect(primera.status()).toBe(200);
   await expect(page.getByText(cuenta.correo, { exact: true })).toBeVisible();
 
-  const refreshIniciado = Promise.withResolvers();
-  const liberarRefresh = Promise.withResolvers();
-  let perfiles = 0;
-  await page.route(`**${rutaPerfil}`, async (route) => {
-    perfiles += 1;
-    if (perfiles === 1) {
-      refreshIniciado.resolve();
-      await liberarRefresh.promise;
-    }
+  const sesionPostLogoutIniciada = Promise.withResolvers();
+  const liberarSesionPostLogout = Promise.withResolvers();
+  const perfilPostLogoutIniciado = Promise.withResolvers();
+  const liberarPerfilesPostLogout = Promise.withResolvers();
+  let logoutIniciado = false;
+  await page.route(`**${rutaSesion}`, async (route) => {
+    if (route.request().method() !== "GET" || !logoutIniciado) return route.continue();
+    sesionPostLogoutIniciada.resolve();
+    await liberarSesionPostLogout.promise;
     await route.continue();
   });
-  await page.route(`**${rutaLogout}`, (route) => route.fulfill({
-    status: 500,
-    contentType: "application/json",
-    body: JSON.stringify({ mensaje: "error interno oculto" }),
-  }));
+  await page.route(`**${rutaPerfil}`, async (route) => {
+    if (route.request().method() !== "GET" || !logoutIniciado) return route.continue();
+    perfilPostLogoutIniciado.resolve();
+    await liberarPerfilesPostLogout.promise;
+    await route.continue();
+  });
+  await page.route(`**${rutaLogout}`, (route) => {
+    return route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ mensaje: "error interno oculto" }),
+    });
+  });
 
   try {
     const respuestaLogout = page.waitForResponse((respuesta) => esRuta(respuesta, rutaLogout, "POST"));
+    logoutIniciado = true;
     await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
     expect((await respuestaLogout).status()).toBe(500);
     await expect(page.getByText(/No se pudo cerrar tu sesión/)).toBeVisible();
-    await refreshIniciado.promise;
-    await expect(page.locator(".perfil-estado")).toBeVisible();
+    await sesionPostLogoutIniciada.promise;
+    await expect(page.getByRole("status").filter({ hasText: "Se han ocultado los datos del perfil hasta confirmar el estado de la sesión" })).toBeVisible();
     await expect(page.getByText(cuenta.correo, { exact: true })).toHaveCount(0);
 
-    const lecturaActual = page.waitForResponse((respuesta) => esRuta(respuesta, rutaPerfil, "GET"));
-    liberarRefresh.resolve();
-    expect((await lecturaActual).status()).toBe(200);
+    const respuestaSesion = page.waitForResponse((respuesta) => esRuta(respuesta, rutaSesion, "GET"));
+    liberarSesionPostLogout.resolve();
+    expect((await respuestaSesion).status()).toBe(200);
+    await perfilPostLogoutIniciado.promise;
+    await expect(page.getByText(cuenta.correo, { exact: true })).toHaveCount(0);
+
+    const lecturaPerfil = page.waitForResponse((respuesta) => esRuta(respuesta, rutaPerfil, "GET"));
+    liberarPerfilesPostLogout.resolve();
+    expect((await lecturaPerfil).status()).toBe(200);
     await expect(page.getByText(cuenta.correo, { exact: true })).toBeVisible();
     expect(await page.getByRole("alert").innerText()).not.toContain("error interno oculto");
   } finally {
-    liberarRefresh.resolve();
+    liberarSesionPostLogout.resolve();
+    liberarPerfilesPostLogout.resolve();
   }
 });
 

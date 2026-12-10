@@ -32,7 +32,8 @@ async function comprobarAlta(page, correo, nombre, clave) {
   expect(usuario).toMatchObject({ nombre, correo, rol: "USER" });
   expect(usuario._id.toHexString()).toMatch(/^[a-f0-9]{24}$/);
   expect(usuario.hashContrasena).toMatch(/^scrypt\$1\$/);
-  expect(Object.keys(usuario).sort()).toEqual(["_id", "correo", "hashContrasena", "nombre", "rol"]);
+  expect(Object.keys(usuario).sort()).toEqual(["_id", "correo", "hashContrasena", "nombre", "rol", "versionCredenciales"]);
+  expect(usuario.versionCredenciales).toBe(0);
   expect(usuario.hashContrasena).not.toContain(clave);
   await expect(camposRegistro(page).clave).toHaveCount(0);
   await expect(camposRegistro(page).confirmacion).toHaveCount(0);

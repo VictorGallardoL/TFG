@@ -240,8 +240,9 @@ describe("HU-04 con Express y MongoDB reales en loopback", () => {
     assert.deepEqual(persistidas.map(({ hashToken }) => hashToken).sort(), digests.sort());
     for (const documento of persistidas) {
       assert.deepEqual(Object.keys(documento).sort(), [
-        "_id", "fechaCreacion", "fechaExpiracion", "hashToken", "idUsuario",
+        "_id", "fechaCreacion", "fechaExpiracion", "hashToken", "idUsuario", "versionCredenciales",
       ]);
+      assert.equal(documento.versionCredenciales, 0);
       assert.ok(documento._id instanceof ObjectId);
       assert.ok(documento.fechaCreacion instanceof Date);
       assert.ok(documento.fechaExpiracion instanceof Date);
@@ -283,7 +284,7 @@ describe("HU-04 con Express y MongoDB reales en loopback", () => {
     const { hashToken } = documento;
     assert.deepEqual(
       await repositorioSesiones.buscarSesionVigente({ hashToken, ahora: justoAntes }),
-      { _id: documento._id, idUsuario: usuario._id },
+      { _id: documento._id, idUsuario: usuario._id, versionCredenciales: 0 },
     );
     assert.equal(await repositorioSesiones.buscarSesionVigente({ hashToken, ahora: documento.fechaExpiracion }), null);
     const vencida = new Date(Date.now() - 1000);

@@ -4,7 +4,32 @@ export const plazoAutenticacion = 15_000;
 
 type EstadoCierre = "disponible" | "enCurso" | "error" | "cerrada";
 // La ruta privada puede desmontarse mientras el navegador espera al servidor.
-let solicitudCierrePendiente: Promise<boolean> | null = null;
+let solicitudCierrePendiente: Promise<number | null> | null = null;
+const preparadoresCierreSesion = new Set<() => void>();
+const observadoresResultadoCierreSesion = new Set<(status: number | null, version: number) => void>();
+let idSesionActual: string | null = null;
+
+export function obtenerIdSesionActual() {
+  return idSesionActual;
+}
+
+export function invalidarIdSesionActual() {
+  idSesionActual = null;
+}
+
+export function guardarIdSesionActual(id: string) {
+  idSesionActual = id;
+}
+
+export function registrarPreparadorCierreSesion(preparar: () => void) {
+  preparadoresCierreSesion.add(preparar);
+  return () => preparadoresCierreSesion.delete(preparar);
+}
+
+export function observarResultadoCierreSesion(observar: (status: number | null, version: number) => void): () => void {
+  observadoresResultadoCierreSesion.add(observar);
+  return () => { observadoresResultadoCierreSesion.delete(observar); };
+}
 
 export const CierreSesionContexto = createContext<{
   estado: Exclude<EstadoCierre, "cerrada">;
@@ -12,9 +37,10 @@ export const CierreSesionContexto = createContext<{
   cerrarSesion: () => void;
   revalidarSesion: (versionEsperada: number) => boolean;
   permitirRevalidacion: () => void;
+  registrarPreparadorCierreSesion: (preparar: () => void) => () => void;
 } | null>(null);
 
-async function solicitarCierreSesion() {
+async function solicitarCierreSesion(): Promise<number | null> {
   try {
     const respuesta = await fetch("/api/v1/auth/logout", {
       method: "POST",
@@ -23,14 +49,15 @@ async function solicitarCierreSesion() {
       redirect: "error",
       signal: AbortSignal.timeout(plazoAutenticacion),
     });
-    return respuesta.status === 204;
+    if (respuesta.status === 204 || respuesta.status === 401) invalidarIdSesionActual();
+    return respuesta.status;
   } catch {
-    return false;
+    return null;
   }
 }
 
 export function useCierreSesion() {
-  const [cierre, setCierre] = useState<Exclude<EstadoCierre, "enCurso"> | Promise<boolean>>(
+  const [cierre, setCierre] = useState<Exclude<EstadoCierre, "enCurso"> | Promise<number | null>>(
     () => solicitudCierrePendiente ?? "disponible",
   );
   const [version, setVersion] = useState(0);
@@ -41,15 +68,15 @@ export function useCierreSesion() {
     }
 
     let montajeActivo = true;
-    void cierre.then((exitoso) => {
-      if (montajeActivo) {
-        setCierre(exitoso ? "cerrada" : "error");
-      }
+    void cierre.then((status) => {
+      if (!montajeActivo) return;
+      for (const observar of [...observadoresResultadoCierreSesion]) observar(status, version);
+      setCierre(status === 204 ? "cerrada" : "error");
     });
     return () => {
       montajeActivo = false;
     };
-  }, [cierre]);
+  }, [cierre, version]);
 
   function cerrarSesion() {
     if (typeof cierre !== "string" || cierre === "cerrada") {
@@ -59,6 +86,9 @@ export function useCierreSesion() {
     solicitudCierrePendiente ??= solicitarCierreSesion().finally(() => {
       solicitudCierrePendiente = null;
     });
+    for (const preparar of [...preparadoresCierreSesion]) {
+      preparar();
+    }
     setVersion((anterior) => anterior + 1);
     setCierre(solicitudCierrePendiente);
   }
@@ -67,24 +97,32 @@ export function useCierreSesion() {
   return { estado, version, cerrarSesion };
 }
 
-export async function contieneIdentidad(respuesta: Response) {
+export async function leerIdentidadSesion(respuesta: Response, registrar = true): Promise<{ id: string; rol: string } | null> {
   const cuerpo = await respuesta.text();
   let datos: unknown;
   try {
     datos = JSON.parse(cuerpo);
   } catch {
-    return false;
+    return null;
   }
   if (!datos || typeof datos !== "object" || !("usuario" in datos)) {
-    return false;
+    return null;
   }
 
   const usuario = datos.usuario;
-  return Boolean(
+  if (
     usuario && typeof usuario === "object"
     && "id" in usuario && typeof usuario.id === "string" && usuario.id
-    && "rol" in usuario && typeof usuario.rol === "string" && usuario.rol,
-  );
+    && "rol" in usuario && typeof usuario.rol === "string" && usuario.rol
+  ) {
+    if (registrar) guardarIdSesionActual(usuario.id);
+    return { id: usuario.id, rol: usuario.rol };
+  }
+  return null;
+}
+
+export async function contieneIdentidad(respuesta: Response) {
+  return Boolean(await leerIdentidadSesion(respuesta));
 }
 
 type ResultadoSesion = "valida" | "invalida" | "error";
@@ -111,9 +149,14 @@ export function useComprobacionSesion() {
           signal,
         });
         if (respuesta.status === 401) {
+          invalidarIdSesionActual();
           resultado = "invalida";
-        } else if (respuesta.status === 200 && await contieneIdentidad(respuesta)) {
-          resultado = "valida";
+        } else if (respuesta.status === 200) {
+          const identidad = await leerIdentidadSesion(respuesta, false);
+          if (identidad && !controlador.signal.aborted) {
+            guardarIdSesionActual(identidad.id);
+            resultado = "valida";
+          }
         }
       } catch {
         resultado = "error";

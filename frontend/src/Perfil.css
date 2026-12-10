@@ -3,6 +3,111 @@
   padding: clamp(20px, 4vw, 32px);
 }
 
+.perfil-seguridad {
+  margin-top: 20px;
+}
+
+.perfil-aviso-seguridad {
+  margin: 18px 0 0;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.perfil-seguridad .perfil-error-general {
+  color: #8d2929;
+}
+
+.perfil-abrir-seguridad {
+  margin-top: 18px;
+}
+
+.perfil-requisitos {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #e1e8ee;
+  border-radius: 9px;
+  background: #f7fafc;
+  list-style: none;
+}
+
+.perfil-requisitos li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.perfil-requisitos li[data-cumplido] {
+  color: #16704a;
+}
+
+.perfil-requisitos svg {
+  flex: 0 0 auto;
+}
+
+.perfil-requisito-punto {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.perfil-mensaje-campo {
+  min-height: 4px;
+}
+
+.perfil-solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.perfil-seguridad-incierta {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.perfil-recuperacion-cierre {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.perfil-recuperacion-cierre .perfil-error-general {
+  margin: 0;
+}
+
+.perfil-seguridad-carga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.perfil-seguridad-carga .perfil-estado {
+  margin: 0;
+}
+
+.perfil-seguridad-incierta .perfil-error-general,
+.perfil-seguridad-incierta .perfil-aviso-seguridad {
+  margin: 0;
+}
+
 .perfil-identidad {
   display: flex;
   align-items: center;
@@ -175,6 +280,10 @@
   color: #526273;
 }
 
+.perfil-seguridad .perfil-campo input:not(:focus-visible):not([aria-invalid="true"]):not(:disabled) {
+  border-color: #657789;
+}
+
 .perfil-error-campo,
 .perfil-ayuda {
   margin: 6px 0 0;
@@ -276,6 +385,10 @@
   border: 1px solid #aebbc5;
   background: #fff;
   color: #26384a;
+}
+
+.perfil-seguridad .perfil-boton-secundario {
+  border-color: #657789;
 }
 
 .perfil-boton-secundario:hover:not(:disabled) {

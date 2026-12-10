@@ -1,6 +1,6 @@
 import { ArrowLeft, CircleAlert, Eye, EyeOff, HandFist, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { esCorreoValido, normalizarCorreo } from "../../../shared/validacion-registro.mjs";
 import { contieneIdentidad, plazoAutenticacion, useComprobacionSesion } from "../autenticacion";
 import "../App.css";
@@ -24,6 +24,14 @@ function errorContrasena(contrasena: string) {
 
 export default function Login() {
   const navegar = useNavigate();
+  const location = useLocation();
+  const estadoNavegacion = location.state && typeof location.state === "object"
+    ? location.state as { passwordChanged?: unknown; passwordResultUnknown?: unknown; sessionUnavailable?: unknown; sessionClosed?: unknown }
+    : {};
+  const [mostrarAvisoContrasena, setMostrarAvisoContrasena] = useState(estadoNavegacion.passwordChanged === true);
+  const [mostrarResultadoIncierto, setMostrarResultadoIncierto] = useState(estadoNavegacion.passwordResultUnknown === true);
+  const [mostrarAvisoSesion, setMostrarAvisoSesion] = useState(estadoNavegacion.sessionUnavailable === true);
+  const [mostrarAvisoCierre, setMostrarAvisoCierre] = useState(estadoNavegacion.sessionClosed === true);
   const { estado: estadoSesion, reintentar: reintentarSesion } = useComprobacionSesion();
   const comprobando = estadoSesion === "comprobando";
   const [visible, setVisible] = useState(false);
@@ -31,8 +39,29 @@ export default function Login() {
   const [errores, setErrores] = useState<Errores>({});
   const [mensaje, setMensaje] = useState("");
   const envioEnCurso = useRef<AbortController | null>(null);
+  const avisoConsumido = useRef(false);
+
+  const mostrarAvisosDeEstaSesion = estadoSesion === "invalida";
 
   useEffect(() => () => envioEnCurso.current?.abort(), []);
+
+  useEffect(() => {
+    const hayAviso = estadoNavegacion.passwordChanged === true
+      || estadoNavegacion.passwordResultUnknown === true
+      || estadoNavegacion.sessionUnavailable === true
+      || estadoNavegacion.sessionClosed === true;
+    if (hayAviso && !avisoConsumido.current) {
+      avisoConsumido.current = true;
+      void navegar(location.pathname, { replace: true, state: null });
+    }
+  }, [estadoNavegacion.passwordChanged, estadoNavegacion.passwordResultUnknown, estadoNavegacion.sessionUnavailable, estadoNavegacion.sessionClosed, location.pathname, navegar]);
+
+  function limpiarAvisosDeNavegacion() {
+    setMostrarAvisoContrasena(false);
+    setMostrarResultadoIncierto(false);
+    setMostrarAvisoSesion(false);
+    setMostrarAvisoCierre(false);
+  }
 
   function editar(campo: Campo, valor: string) {
     setErrores((anteriores) => {
@@ -50,6 +79,7 @@ export default function Login() {
     if (comprobando || estadoSesion === "valida" || envioEnCurso.current) {
       return;
     }
+    limpiarAvisosDeNavegacion();
 
     const formulario = evento.currentTarget;
     const datos = new FormData(formulario);
@@ -143,6 +173,18 @@ export default function Login() {
           </Link>
           <h1>Iniciar sesión</h1>
           <p className="registro-subtitulo">Accede a tu cuenta de BMVISION</p>
+          {mostrarAvisosDeEstaSesion && mostrarAvisoContrasena && (
+            <p className="registro-exito" role="status">Tu contraseña se ha cambiado correctamente. Inicia sesión con tu nueva contraseña.</p>
+          )}
+          {mostrarAvisosDeEstaSesion && mostrarResultadoIncierto && (
+            <p className="registro-exito" role="status">No pudimos confirmar el resultado del cambio. Inicia sesión de nuevo.</p>
+          )}
+          {mostrarAvisosDeEstaSesion && mostrarAvisoSesion && (
+            <p className="registro-exito" role="status">Tu sesión ya no está disponible. Inicia sesión de nuevo.</p>
+          )}
+          {mostrarAvisosDeEstaSesion && mostrarAvisoCierre && (
+            <p className="registro-exito" role="status">Tu sesión se ha cerrado. Inicia sesión de nuevo.</p>
+          )}
           <div role="status">
             {comprobando && <p>Comprobando si ya tienes una sesión...</p>}
           </div>

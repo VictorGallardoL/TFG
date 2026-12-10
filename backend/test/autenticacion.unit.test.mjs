@@ -136,7 +136,7 @@ test("A-U08 la consulta de sesión exige expiración estrictamente posterior al 
     createIndexes: async () => {},
     findOne(filtro, opciones) {
       assert.deepEqual(filtro, { hashToken, fechaExpiracion: { $gt: ahora } });
-      assert.deepEqual(opciones.projection, { _id: 1, idUsuario: 1 });
+      assert.deepEqual(opciones.projection, { _id: 1, idUsuario: 1, versionCredenciales: 1 });
       return null;
     },
   };
@@ -159,7 +159,10 @@ async function abrirAppAislada(t) {
       configuracion: leerConfiguracionAutenticacion(entornoLocal, "127.0.0.1"),
       usuarios: {
         buscarUsuarioPorCorreo: async (direccion) => direccion === correo
-          ? { _id: id, rol: "USER", hashContrasena: hashHistorico }
+          ? { _id: id, rol: "USER", hashContrasena: hashHistorico, versionCredenciales: 0 }
+          : null,
+        buscarPerfilParaActualizarPorId: async (identificador) => identificador === id
+          ? { _id: id, rol: "USER", hashContrasena: hashHistorico, versionCredenciales: 0 }
           : null,
       },
       sesiones: { crearSesion: async (sesion) => guardadas.push(sesion) },
@@ -233,8 +236,9 @@ test("A-U11 el controlador genera un token de 32 bytes y entrega únicamente su 
   assert.equal(Buffer.from(token, "base64url").length, 32);
   assert.equal(app.guardadas.length, 1);
   const [sesion] = app.guardadas;
-  assert.deepEqual(Object.keys(sesion).sort(), ["fechaCreacion", "fechaExpiracion", "hashToken", "idUsuario"]);
+  assert.deepEqual(Object.keys(sesion).sort(), ["fechaCreacion", "fechaExpiracion", "hashToken", "idUsuario", "versionCredenciales"]);
   assert.equal(sesion.idUsuario, "usuario-ficticio");
+  assert.equal(sesion.versionCredenciales, 0);
   assert.equal(sesion.hashToken, createHash("sha256").update(token).digest("hex"));
   assert.ok(sesion.fechaCreacion.getTime() >= inicio);
   assert.equal(sesion.fechaExpiracion - sesion.fechaCreacion, 28_800_000);

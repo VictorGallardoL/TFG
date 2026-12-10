@@ -3,11 +3,13 @@ import {
   crearMiddlewareCsrf,
   crearMiddlewareSesion,
   crearRutasAutenticacion,
+  expirarCookieSesion,
+  normalizarVersionCredenciales,
   validarOrigenEscritura,
 } from "./autenticacion.js";
 import { CorreoDuplicadoError } from "./persistencia/usuarios.js";
-import { esCorreoValido, normalizarCorreo } from "../../shared/validacion-registro.mjs";
-import { verificarContrasena } from "./contrasena.js";
+import { esCorreoValido, normalizarCorreo, validarRegistro } from "../../shared/validacion-registro.mjs";
+import { crearHashContrasena, verificarContrasena } from "./contrasena.js";
 import {
   crearLimitadorReautenticacion,
   SaturacionScryptError,
@@ -41,6 +43,19 @@ function leerDatosPerfil(peticion, respuesta, siguiente) {
   });
 }
 
+function leerDatosContrasena(peticion, respuesta, siguiente) {
+  leerJson(peticion, respuesta, (error) => {
+    if (error?.status >= 400 && error.status < 500) {
+      return respuesta.status(400).json({
+        codigo: "CUERPO_INVALIDO",
+        mensaje: "Envía un cuerpo JSON válido para cambiar la contraseña.",
+      });
+    }
+
+    return siguiente(error);
+  });
+}
+
 function validarDatosPerfil(datos) {
   if (!datos || typeof datos !== "object" || Array.isArray(datos)) return null;
 
@@ -62,6 +77,29 @@ function validarDatosPerfil(datos) {
   }
 
   return { nombre, correo, tieneContrasena: Object.hasOwn(datos, "contrasenaActual"), contrasenaActual: datos.contrasenaActual };
+}
+
+function validarDatosCambioContrasena(datos) {
+  if (!datos || typeof datos !== "object" || Array.isArray(datos)) return null;
+
+  const propiedades = Object.keys(datos);
+  if (propiedades.length !== 2
+    || !propiedades.includes("contrasenaActual")
+    || !propiedades.includes("nuevaContrasena")) return null;
+
+  const { contrasenaActual, nuevaContrasena } = datos;
+  if (typeof contrasenaActual !== "string" || !contrasenaActual
+    || [...contrasenaActual].length > 128 || /[\uD800-\uDFFF]/u.test(contrasenaActual)
+    || typeof nuevaContrasena !== "string") return null;
+
+  const validacion = validarRegistro({
+    nombre: "Usuario",
+    correo: "usuario@example.com",
+    contrasena: nuevaContrasena,
+  });
+  if (validacion.errores.contrasena) return null;
+
+  return { contrasenaActual, nuevaContrasena };
 }
 
 function errorPerfil(respuesta, estado, codigo, mensaje, cabeceras = {}) {
@@ -222,6 +260,7 @@ export function crearApp({ crearUsuario, autenticacion }) {
               idUsuario: respuesta.locals.idUsuario,
               nombreOriginal: perfilActual.nombre,
               correoOriginal: perfilActual.correo,
+              versionCredenciales: respuesta.locals.versionCredenciales,
               nombre: datos.nombre,
               correo: datos.correo,
             });
@@ -248,6 +287,140 @@ export function crearApp({ crearUsuario, autenticacion }) {
             500,
             "ERROR_INTERNO",
             "No se pudo actualizar el perfil. Inténtalo de nuevo.",
+          );
+        }
+      },
+    );
+
+    app.put(
+      "/api/v1/perfil/contrasena",
+      (_peticion, respuesta, siguiente) => {
+        respuesta.set("Cache-Control", "no-store");
+        siguiente();
+      },
+      exigirOrigen,
+      exigirSesion,
+      exigirCsrf,
+      leerDatosContrasena,
+      async (peticion, respuesta) => {
+        try {
+          const datos = validarDatosCambioContrasena(peticion.body);
+          if (!datos) {
+            return errorPerfil(
+              respuesta,
+              400,
+              "DATOS_INVALIDOS",
+              "Revisa la contraseña actual y los requisitos de la nueva contraseña.",
+            );
+          }
+
+          const cuenta = await autenticacion.usuarios.buscarPerfilParaActualizarPorId(respuesta.locals.idUsuario);
+          if (!cuenta) {
+            return errorPerfil(respuesta, 401, "SESION_INVALIDA", "La sesión no es válida o ha caducado.");
+          }
+
+          const versionAnterior = normalizarVersionCredenciales(cuenta);
+          if (versionAnterior === null || versionAnterior !== respuesta.locals.versionCredenciales) {
+            return errorPerfil(respuesta, 401, "SESION_INVALIDA", "La sesión no es válida o ha caducado.");
+          }
+
+          if (versionAnterior >= Number.MAX_SAFE_INTEGER) {
+            return errorPerfil(
+              respuesta,
+              409,
+              "CAMBIO_CONTRASENA_CONFLICTO",
+              "No se pudo guardar el cambio. Vuelve a consultar la sesión.",
+            );
+          }
+
+          const reserva = limitadorReautenticacion.reservar(respuesta.locals.idUsuario);
+          if (!reserva.permitido) {
+            return errorPerfil(
+              respuesta,
+              429,
+              "REAUTENTICACION_LIMITADA",
+              "Se alcanzó el límite de intentos. Espera antes de volver a intentarlo.",
+              { "Retry-After": String(reserva.reintentarEn) },
+            );
+          }
+
+          let resultadoScrypt;
+          const esperaScrypt = new AbortController();
+          const cancelarEsperaSiDesconectado = () => {
+            if (!respuesta.writableEnded) esperaScrypt.abort();
+          };
+          respuesta.once("close", cancelarEsperaSiDesconectado);
+          try {
+            resultadoScrypt = await reserva.ejecutar(async () => {
+              const correcta = await verificarContrasena(datos.contrasenaActual, cuenta.hashContrasena);
+              if (!correcta) return { correcta: false };
+              if (datos.contrasenaActual === datos.nuevaContrasena) return { correcta: true, igual: true };
+
+              return {
+                correcta: true,
+                hashContrasenaNueva: await crearHashContrasena(datos.nuevaContrasena),
+              };
+            }, esperaScrypt.signal);
+          } catch (error) {
+            if (error instanceof SaturacionScryptError) {
+              return errorPerfil(
+                respuesta,
+                429,
+                "CAPACIDAD_REAUTENTICACION_AGOTADA",
+                "Hay demasiadas verificaciones activas. Espera un momento e inténtalo de nuevo.",
+                { "Retry-After": "1" },
+              );
+            }
+            if (error instanceof SolicitudReautenticacionCanceladaError) return;
+            throw error;
+          } finally {
+            respuesta.removeListener("close", cancelarEsperaSiDesconectado);
+            reserva.finalizar(resultadoScrypt?.correcta);
+          }
+
+          if (!resultadoScrypt.correcta) {
+            return errorPerfil(
+              respuesta,
+              403,
+              "REAUTENTICACION_RECHAZADA",
+              "No se pudo verificar la contraseña actual.",
+            );
+          }
+
+          if (resultadoScrypt.igual) {
+            return errorPerfil(
+              respuesta,
+              400,
+              "NUEVA_CONTRASENA_IGUAL",
+              "La nueva contraseña debe ser distinta de la actual.",
+            );
+          }
+
+          const versionNueva = versionAnterior + 1;
+          const actualizado = await autenticacion.usuarios.actualizarContrasenaCondicionalmente({
+            idUsuario: respuesta.locals.idUsuario,
+            hashContrasenaAnterior: cuenta.hashContrasena,
+            versionCredencialesAnterior: versionAnterior,
+            hashContrasenaNueva: resultadoScrypt.hashContrasenaNueva,
+            versionCredencialesNueva: versionNueva,
+          });
+
+          if (!actualizado) {
+            return errorPerfil(
+              respuesta,
+              409,
+              "CAMBIO_CONTRASENA_CONFLICTO",
+              "La contraseña o la sesión cambió mientras se guardaba el cambio.",
+            );
+          }
+
+          return expirarCookieSesion(respuesta, autenticacion.configuracion).status(204).end();
+        } catch {
+          return errorPerfil(
+            respuesta,
+            500,
+            "ERROR_INTERNO",
+            "No se pudo cambiar la contraseña. El resultado puede ser incierto; inicia sesión para comprobarlo.",
           );
         }
       },
