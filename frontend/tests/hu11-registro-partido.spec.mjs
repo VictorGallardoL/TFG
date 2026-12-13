@@ -325,6 +325,27 @@ test("B10 flujo navegador a API y MongoDB real persiste propietario y respuesta"
     expect(guardado.idUsuario.toString()).toBe(identidad.usuario.id);
     expect(guardado._id.toString()).toBe(publico.id);
     expect(await context.cookies(app.url)).toContainEqual(expect.objectContaining({ name: "bmvision_sesion" }));
+
+    const lecturaListado = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === rutaPartidos && response.request().method() === "GET");
+    await page.getByRole("link", { name: "Volver a Mis partidos", exact: true }).click();
+    const respuestaListado = await lecturaListado;
+    expect(respuestaListado.status()).toBe(200);
+    expect(respuestaListado.headers()["cache-control"]).toMatch(/no-store/i);
+    const listado = await respuestaListado.json();
+    expect(Object.keys(listado).sort()).toEqual(["partidos"]);
+    expect(listado.partidos).toContainEqual({
+      id: publico.id,
+      equipoLocal: "Local de prueba",
+      equipoVisitante: "Visitante de prueba",
+      fecha: "2025-03-16",
+      ubicacion: "Pista de pruebas",
+      marcador: { local: 0, visitante: 0 },
+    });
+    expect(listado.partidos[0]).not.toHaveProperty("idUsuario");
+    expect(listado.partidos[0]).not.toHaveProperty("fechaRegistro");
+    await expect(page.getByRole("heading", { name: "Mis partidos", exact: true })).toBeVisible();
+    await expect(page.getByText("Local de prueba", { exact: true })).toBeVisible();
   } finally {
     await app.cerrar();
   }

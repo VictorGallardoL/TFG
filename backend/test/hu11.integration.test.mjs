@@ -238,7 +238,7 @@ test("HU11-I01 arranque de producción, creación HTTP mínima y persistencia Mo
 });
 
 test("HU11-I02 Mongo guarda opcionales por separado y marcador explícito 0-0", async () => {
-  const partidosMongo = repo.conectarPartidos();
+  const partidosMongo = await repo.conectarPartidos();
   const url = await iniciarAppConPartidos(partidosMongo);
   const ambas = await crearCuenta();
   const conUbicacion = await llamada(url, ambas, datosPartido({
@@ -343,7 +343,7 @@ test("HU11-I07 Origin y CSRF aplican estados exactos y no escriben", async () =>
 
 test("HU11-I08 una escritura admitida termina tras logout y la siguiente se rechaza", async (t) => {
   const cuenta = await crearCuenta();
-  const partidosMongo = repo.conectarPartidos();
+  const partidosMongo = await repo.conectarPartidos();
   const llegada = posponer();
   const liberar = posponer();
   let entradas = 0;

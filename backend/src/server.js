@@ -25,7 +25,7 @@ async function iniciar() {
   const usuarios = await conectarUsuarios({ uri, nombreBase });
   try {
     const autenticacion = { configuracion, usuarios, sesiones: await usuarios.conectarSesiones() };
-    const partidos = usuarios.conectarPartidos();
+    const partidos = await usuarios.conectarPartidos();
     const app = crearApp({ crearUsuario: usuarios.crearUsuario, autenticacion, partidos });
     const servidor = app.listen(puerto, host);
     await once(servidor, "listening");

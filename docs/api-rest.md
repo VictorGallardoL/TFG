@@ -136,6 +136,23 @@ El cambio de correo está habilitado únicamente en desarrollo local; en producc
 La persistencia cambia nombre y correo con una sola operación atómica condicionada por el identificador autenticado y los valores originales leídos por el servidor. El índice único resuelve carreras de duplicidad. Las escrituras sucesivas entre pestañas no tienen versionado de perfil: si otra escritura altera los valores originales antes de la actualización, la petición devuelve `409 PERFIL_CONFLICTO`; una escritura posterior que observe esos nuevos valores puede continuar.
 
 `GET /api/v1/perfil` mantiene sin cambios el contrato de HU-06.
+## Listado de partidos (HU-10)
+
+### `GET /api/v1/partidos`
+
+Ruta privada de solo lectura. La identidad y el propietario proceden exclusivamente de la sesión vigente, incluida la cuenta con rol de administrador. No admite cuerpo ni parámetros de consulta. Los parámetros desconocidos y los identificadores de propietario enviados por el cliente se rechazan con `400 Bad Request`. No requiere token CSRF; conserva las comprobaciones existentes de sesión, origen de lectura y transporte.
+
+Todas las respuestas llevan `Cache-Control: no-store`. Los errores conservan el formato y códigos de los middlewares existentes (`401` para sesión inválida, `401`/`403` cuando corresponda a origen o transporte, `400` para parámetros no admitidos y `500` genérico ante error interno).
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | `{"partidos":[...]}`; array vacío si la cuenta no tiene partidos. Cada elemento contiene exclusivamente `id`, `equipoLocal`, `equipoVisitante`, `fecha`, y opcionalmente `ubicacion` y `marcador`. |
+| `400 Bad Request` | La petición contiene cuerpo o parámetros no admitidos, incluidos identificadores de propietario. |
+| `401 Unauthorized` / `403 Forbidden` | Se mantienen los códigos de la sesión y comprobaciones de origen/transporte existentes. |
+| `500 Internal Server Error` | Error genérico sin detalles de persistencia. |
+
+MongoDB limita la consulta al `idUsuario` de la sesión, proyecta los campos públicos y ordena por `fecha` descendente y `_id` descendente para desempatar. El índice compuesto es `{ idUsuario: 1, fecha: -1, _id: -1 }`. Esta historia devuelve todos los partidos del usuario; el coste de memoria y transferencia puede crecer con la colección. La paginación por cursor usando fecha e identificador queda como mejora futura.
+
 ## Registro de partido (HU-11)
 
 ### `POST /api/v1/partidos`

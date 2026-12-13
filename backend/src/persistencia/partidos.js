@@ -1,9 +1,26 @@
 import { ObjectId } from "mongodb";
 
-export function conectarPartidos(base) {
+export async function conectarPartidos(base) {
   const partidos = base.collection("partidos");
+  await partidos.createIndex({ idUsuario: 1, fecha: -1, _id: -1 });
 
   return {
+    listarPartidos(idUsuario) {
+      return partidos.find(
+        { idUsuario },
+        {
+          projection: {
+            _id: 1,
+            equipoLocal: 1,
+            equipoVisitante: 1,
+            fecha: 1,
+            ubicacion: 1,
+            "marcador.local": 1,
+            "marcador.visitante": 1,
+          },
+        },
+      ).sort({ fecha: -1, _id: -1 }).toArray();
+    },
     async crearPartido({
       idUsuario,
       fechaRegistro,
