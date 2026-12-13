@@ -359,7 +359,12 @@ export default function MisPartidos() {
         {datosVisibles && estado === "cargado" && (
           <ul className="mis-partidos-lista" aria-label="Partidos registrados">
             {partidos.map((partido) => (
-              <li className="panel-tarjeta mis-partidos-tarjeta" key={partido.id}>
+              <li key={partido.id}>
+                <Link
+                  className="panel-tarjeta mis-partidos-tarjeta mis-partidos-enlace"
+                  to={`/app/partidos/${partido.id}`}
+                  aria-label={`Ver detalle del partido: ${partido.equipoLocal} contra ${partido.equipoVisitante}, ${formatearFecha(partido.fecha)}`}
+                >
                 <header className="mis-partidos-cabecera-tarjeta">
                   <CalendarDays size={17} aria-hidden="true" />
                   <time dateTime={partido.fecha}>{formatearFecha(partido.fecha)}</time>
@@ -388,6 +393,7 @@ export default function MisPartidos() {
                     <p><MapPin size={16} aria-hidden="true" /><span>{partido.ubicacion}</span></p>
                   )}
                 </footer>
+                </Link>
               </li>
             ))}
           </ul>

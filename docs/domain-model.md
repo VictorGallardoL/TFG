@@ -68,3 +68,9 @@ Los partidos se guardan en la colección MongoDB `partidos`. No se crean colecci
 | `fechaRegistro` | Fecha generada por el servidor al registrar el partido. |
 
 HU-11 no almacena vídeos ni crea datos de procesamiento, estadísticas o análisis.
+
+## Consulta individual (HU-12)
+
+HU-12 reutiliza el documento de partido de HU-11 sin cambiar su esquema ni sus índices. La consulta busca conjuntamente `_id` e `idUsuario`; este último se obtiene exclusivamente de la sesión autenticada, también para administradores. Una proyección explícita limita la lectura a `_id`, `equipoLocal`, `equipoVisitante`, `fecha`, `ubicacion` y los componentes `marcador.local` y `marcador.visitante`. La API expone `_id` como `id` y omite `idUsuario`, `fechaRegistro` y otros atributos internos. El marcador ausente sigue representando resultado desconocido, distinto de 0-0.
+
+La búsqueda puntual usa el índice único `_id` existente para localizar el documento y comprobar el propietario en la misma consulta. El índice compuesto `{ idUsuario: 1, fecha: -1, _id: -1 }` de HU-10 se conserva sin cambios; HU-12 no requiere un índice nuevo.

@@ -346,6 +346,30 @@ test("B10 flujo navegador a API y MongoDB real persiste propietario y respuesta"
     expect(listado.partidos[0]).not.toHaveProperty("fechaRegistro");
     await expect(page.getByRole("heading", { name: "Mis partidos", exact: true })).toBeVisible();
     await expect(page.getByText("Local de prueba", { exact: true })).toBeVisible();
+
+    const enlaceDetalle = page.locator(`a.mis-partidos-tarjeta[href="/app/partidos/${publico.id}"]`);
+    await expect(enlaceDetalle).toBeVisible();
+    const lecturaDetalle = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === `${rutaPartidos}/${publico.id}` && response.request().method() === "GET");
+    await enlaceDetalle.click();
+    const respuestaDetalle = await lecturaDetalle;
+    expect(respuestaDetalle.status()).toBe(200);
+    expect(respuestaDetalle.headers()["cache-control"]).toMatch(/no-store/i);
+    const detalle = await respuestaDetalle.json();
+    expect(Object.keys(detalle).sort()).toEqual(["id", "equipoLocal", "equipoVisitante", "fecha", "ubicacion", "marcador"].sort());
+    expect(detalle).toEqual({
+      id: publico.id,
+      equipoLocal: "Local de prueba",
+      equipoVisitante: "Visitante de prueba",
+      fecha: "2025-03-16",
+      ubicacion: "Pista de pruebas",
+      marcador: { local: 0, visitante: 0 },
+    });
+    await expect(page.getByRole("heading", { name: "Detalle del partido", exact: true })).toBeVisible();
+    await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador: 0 a 0']")).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Detalle del partido", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Local de prueba", exact: true })).toBeVisible();
   } finally {
     await app.cerrar();
   }
