@@ -7,7 +7,7 @@ import { conectarUsuarios } from "../../backend/src/persistencia/usuarios.js";
 import { iniciarVite } from "./fixture-registro.mjs";
 
 const requireBackend = createRequire(new URL("../../backend/package.json", import.meta.url));
-const { MongoClient } = requireBackend("mongodb");
+const { MongoClient, ObjectId } = requireBackend("mongodb");
 const host = "127.0.0.1";
 const uri = "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=3000";
 
@@ -73,9 +73,16 @@ export async function iniciarStackLogin() {
       AUTH_ORIGEN: frontend.url,
       AUTH_PERMITIR_HTTP_LOCAL: "true",
     }, host);
-    app = crearApp({ crearUsuario: usuarios.crearUsuario, autenticacion: { configuracion, usuarios, sesiones } });
+    app = crearApp({
+      crearUsuario: usuarios.crearUsuario,
+      autenticacion: { configuracion, usuarios, sesiones },
+      partidos: usuarios.conectarPartidos(),
+    });
     return {
       url: frontend.url,
+      async buscarPartido(id) {
+        return base.collection("partidos").findOne({ _id: new ObjectId(id) });
+      },
       retenerConsultasPerfil() {
         if (gatePerfil) throw new Error("Ya hay una retención de perfil activa en el fixture.");
         let resolverLlegada;

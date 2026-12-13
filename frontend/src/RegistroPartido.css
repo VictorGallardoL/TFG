@@ -1,0 +1,267 @@
+.partidos-pagina {
+  width: 100%;
+}
+
+.partidos-encabezado {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.partidos-encabezado > div {
+  min-width: 0;
+}
+
+.partidos-encabezado p {
+  margin: 0;
+  color: #64748b;
+}
+
+.partidos-vacio {
+  max-width: 900px;
+}
+
+.partido-formulario-tarjeta {
+  width: min(100%, 760px);
+  padding: clamp(20px, 4vw, 32px);
+}
+
+.partido-formulario fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.partido-leyenda-oculta {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.partido-campos-dos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.partido-campo {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  margin-bottom: 18px;
+}
+
+.partido-campo label,
+.partido-marcador legend {
+  margin-bottom: 7px;
+  color: #26384a;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.partido-campo label span,
+.partido-marcador legend span {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.partido-campo input {
+  width: 100%;
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 1px solid #8798a8;
+  border-radius: 9px;
+  background: #fff;
+  color: #182638;
+  font: inherit;
+}
+
+.partido-campo input:focus-visible,
+.partidos-boton:focus-visible {
+  outline: 3px solid #1d92eb;
+  outline-offset: 2px;
+}
+
+.partido-campo input[aria-invalid="true"] {
+  border-color: #a32126;
+}
+
+.partido-campo input:disabled {
+  background: #f1f5f8;
+  color: #526273;
+}
+
+.partido-error-campo,
+.partido-ayuda {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.partido-error-campo {
+  color: #8d2929;
+}
+
+.partido-ayuda {
+  color: #64748b;
+}
+
+.partido-marcador {
+  margin: 0 0 18px !important;
+  padding: 16px !important;
+  border: 1px solid #dce5ec !important;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.partido-marcador legend {
+  padding: 0 5px;
+}
+
+.partido-marcador > .partido-ayuda {
+  margin: 0 0 14px;
+}
+
+.partido-marcador .partido-campo {
+  margin-bottom: 0;
+}
+
+.partido-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.partidos-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 10px 17px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.partidos-boton-principal {
+  background: #116db4;
+  color: #fff;
+}
+
+.partidos-boton-principal:hover:not(:disabled) {
+  background: #0e588f;
+}
+
+.partidos-boton-secundario {
+  border-color: #aebbc5;
+  background: #fff;
+  color: #26384a;
+}
+
+.partidos-boton-secundario:hover:not(:disabled) {
+  background: #f1f6fa;
+}
+
+.partidos-boton:disabled,
+.partidos-boton[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.partido-estado {
+  margin: 0 0 16px;
+  color: #475569;
+}
+
+.partido-mensaje {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid #f0c2c2;
+  border-radius: 9px;
+  background: #fff4f4;
+  color: #782929;
+}
+
+.partido-mensaje p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.partido-mensaje a {
+  display: inline-block;
+  margin-top: 9px;
+  color: #116db4;
+  font-weight: 700;
+}
+
+.partido-mensaje:focus-visible {
+  outline: 3px solid #1d92eb;
+  outline-offset: 2px;
+}
+
+.partido-confirmacion {
+  width: min(100%, 760px);
+  padding: clamp(22px, 4vw, 34px);
+}
+
+.partido-confirmacion-icono {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 16px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e5f5ec;
+  color: #16704a;
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.partido-confirmacion h2 {
+  margin: 0 0 8px;
+}
+
+.partido-confirmacion p {
+  margin: 0;
+  color: #475569;
+  line-height: 1.55;
+}
+
+@media (max-width: 680px) {
+  .partidos-encabezado {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .partidos-encabezado .partidos-boton {
+    align-self: flex-start;
+  }
+
+  .partido-campos-dos {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .partido-marcador .partido-campos-dos {
+    gap: 0;
+  }
+
+  .partido-acciones {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}

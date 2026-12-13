@@ -56,6 +56,67 @@ function leerDatosContrasena(peticion, respuesta, siguiente) {
   });
 }
 
+function leerDatosPartido(peticion, respuesta, siguiente) {
+  leerJson(peticion, respuesta, (error) => {
+    if (error?.status >= 400 && error.status < 500) {
+      return respuesta.status(400).json({
+        mensaje: "Envía un cuerpo JSON válido para registrar el partido.",
+      });
+    }
+
+    return siguiente(error);
+  });
+}
+
+function validarFechaPartido(fecha) {
+  if (typeof fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false;
+  const [anio, mes, dia] = fecha.split("-").map(Number);
+  if (anio < 1 || mes < 1 || mes > 12) return false;
+
+  const bisiesto = anio % 4 === 0 && (anio % 100 !== 0 || anio % 400 === 0);
+  const diasPorMes = [31, bisiesto ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return dia >= 1 && dia <= diasPorMes[mes - 1];
+}
+
+function validarDatosPartido(datos) {
+  if (!datos || typeof datos !== "object" || Array.isArray(datos)) return null;
+
+  const propiedades = Object.keys(datos);
+  const permitidas = ["equipoLocal", "equipoVisitante", "fecha", "ubicacion", "marcador"];
+  if (propiedades.some((propiedad) => !permitidas.includes(propiedad))) return null;
+  if (typeof datos.equipoLocal !== "string" || typeof datos.equipoVisitante !== "string") return null;
+
+  const equipoLocal = datos.equipoLocal.trim();
+  const equipoVisitante = datos.equipoVisitante.trim();
+  if (!equipoLocal || [...equipoLocal].length > 100
+    || !equipoVisitante || [...equipoVisitante].length > 100
+    || !validarFechaPartido(datos.fecha)) return null;
+
+  let ubicacion;
+  if (Object.hasOwn(datos, "ubicacion")) {
+    if (typeof datos.ubicacion !== "string") return null;
+    ubicacion = datos.ubicacion.trim();
+    if ([...ubicacion].length > 150) return null;
+    if (!ubicacion) ubicacion = undefined;
+  }
+
+  let marcador;
+  if (Object.hasOwn(datos, "marcador")) {
+    if (!datos.marcador || typeof datos.marcador !== "object" || Array.isArray(datos.marcador)) return null;
+    const camposMarcador = Object.keys(datos.marcador);
+    if (camposMarcador.length !== 2
+      || !camposMarcador.includes("local")
+      || !camposMarcador.includes("visitante")) return null;
+
+    const { local, visitante } = datos.marcador;
+    if (!Number.isSafeInteger(local) || local < 0
+      || !Number.isSafeInteger(visitante) || visitante < 0) return null;
+    marcador = { local, visitante };
+  }
+
+  return { equipoLocal, equipoVisitante, fecha: datos.fecha, ubicacion, marcador };
+}
+
 function validarDatosPerfil(datos) {
   if (!datos || typeof datos !== "object" || Array.isArray(datos)) return null;
 
@@ -106,7 +167,7 @@ function errorPerfil(respuesta, estado, codigo, mensaje, cabeceras = {}) {
   return respuesta.set(cabeceras).status(estado).json({ codigo, mensaje });
 }
 
-export function crearApp({ crearUsuario, autenticacion }) {
+export function crearApp({ crearUsuario, autenticacion, partidos }) {
   const app = express();
   app.disable("x-powered-by");
 
@@ -426,6 +487,43 @@ export function crearApp({ crearUsuario, autenticacion }) {
       },
     );
 
+    app.post(
+      "/api/v1/partidos",
+      (_peticion, respuesta, siguiente) => {
+        respuesta.set("Cache-Control", "no-store");
+        siguiente();
+      },
+      exigirOrigen,
+      exigirSesion,
+      exigirCsrf,
+      leerDatosPartido,
+      async (peticion, respuesta) => {
+        const datos = validarDatosPartido(peticion.body);
+        if (!datos) {
+          return respuesta.status(400).json({ mensaje: "Revisa los datos del partido." });
+        }
+
+        try {
+          const partido = await partidos.crearPartido({
+            ...datos,
+            idUsuario: respuesta.locals.idUsuario,
+            fechaRegistro: new Date(),
+          });
+          return respuesta.status(201).json({
+            id: partido._id.toString(),
+            equipoLocal: datos.equipoLocal,
+            equipoVisitante: datos.equipoVisitante,
+            fecha: datos.fecha,
+            ...(datos.ubicacion !== undefined ? { ubicacion: datos.ubicacion } : {}),
+            ...(datos.marcador !== undefined ? { marcador: datos.marcador } : {}),
+            fechaRegistro: partido.fechaRegistro.toISOString(),
+          });
+        } catch {
+          return respuesta.status(500).json({ mensaje: "No se pudo confirmar el registro del partido. El resultado podría ser incierto." });
+        }
+      },
+    );
+
     app.use("/api/v1/perfil", (_error, _peticion, respuesta, siguiente) => {
       if (respuesta.headersSent) {
         return siguiente(_error);
@@ -438,6 +536,15 @@ export function crearApp({ crearUsuario, autenticacion }) {
         "ERROR_INTERNO",
         "No se pudo actualizar el perfil. Inténtalo de nuevo.",
       );
+    });
+
+    app.use("/api/v1/partidos", (_error, _peticion, respuesta, siguiente) => {
+      if (respuesta.headersSent) {
+        return siguiente(_error);
+      }
+
+      respuesta.set("Cache-Control", "no-store");
+      return respuesta.status(500).json({ mensaje: "No se pudo registrar el partido. El resultado podría ser incierto." });
     });
   }
 

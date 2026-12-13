@@ -1,4 +1,5 @@
 import { MongoClient, MongoServerError } from "mongodb";
+import { conectarPartidos } from "./partidos.js";
 import { conectarSesiones } from "./sesiones.js";
 
 export class CorreoDuplicadoError extends Error {
@@ -144,6 +145,7 @@ export async function conectarUsuarios({ uri, nombreBase }) {
           throw error;
         }
       },
+      conectarPartidos: () => conectarPartidos(base),
       conectarSesiones: () => conectarSesiones(base),
       cerrar: () => cliente.close(),
     };

@@ -1,4 +1,4 @@
-# Contrato REST — pendiente de incorporar tabla definitiva
+# Contrato REST
 Conservar las URI y métodos del diseño aprobado por el tutor y la implementación vigente. No usar PATCH según el acuerdo previo ni inventar alternativas sin autorización. Las rutas de partidos y estadísticas deben verificar propiedad del recurso, incluso cuando se accede por ID o exportación. No confundir autenticación con autorización.
 
 Antes de implementar una HU REST, identifica el contrato exacto (método, URI, cuerpo, respuesta, códigos de estado y autorización) en los documentos aprobados o en el código existente. Si falta o hay discrepancias, detente y consulta. Esta guía no contiene la tabla completa; incorporar la versión aprobada cuando esté disponible.
@@ -136,3 +136,28 @@ El cambio de correo está habilitado únicamente en desarrollo local; en producc
 La persistencia cambia nombre y correo con una sola operación atómica condicionada por el identificador autenticado y los valores originales leídos por el servidor. El índice único resuelve carreras de duplicidad. Las escrituras sucesivas entre pestañas no tienen versionado de perfil: si otra escritura altera los valores originales antes de la actualización, la petición devuelve `409 PERFIL_CONFLICTO`; una escritura posterior que observe esos nuevos valores puede continuar.
 
 `GET /api/v1/perfil` mantiene sin cambios el contrato de HU-06.
+## Registro de partido (HU-11)
+
+### `POST /api/v1/partidos`
+
+Ruta privada que registra un partido para el usuario de la sesión vigente. Requiere `Content-Type: application/json`, sesión autenticada, origen permitido y `X-CSRF-Token` válido ligado a esa sesión. La API toma `idUsuario` exclusivamente del middleware de sesión. El cuerpo rechaza cualquier propiedad adicional, incluidos identificadores de propietario.
+
+| Campo | Requisito |
+|---|---|
+| `equipoLocal` | Obligatorio, cadena recortada de 1 a 100 caracteres Unicode. |
+| `equipoVisitante` | Obligatorio, cadena recortada de 1 a 100 caracteres Unicode. |
+| `fecha` | Obligatoria, fecha de calendario válida en formato `YYYY-MM-DD`. |
+| `ubicacion` | Opcional, cadena recortada de hasta 150 caracteres. Si queda vacía tras recortarla, se omite. |
+| `marcador` | Opcional. Si aparece, debe ser un objeto exacto con `local` y `visitante`, ambos enteros seguros no negativos. No se admiten valores parciales. Omitir el objeto significa que el resultado es desconocido; `0-0` es un marcador explícito. |
+
+La respuesta satisfactoria incluye el identificador público `id`, los campos proporcionados y `fechaRegistro` generada por el servidor. No expone `idUsuario` ni acepta su valor desde el cliente. Las respuestas llevan `Cache-Control: no-store`; los errores mantienen el objeto `{"mensaje":"<mensaje>"}`.
+
+| Estado | Resultado |
+|---|---|
+| `201 Created` | Partido registrado. |
+| `400 Bad Request` | Cuerpo JSON inválido, campos ausentes o inválidos, marcador parcial o propiedad adicional. No se persiste el partido. |
+| `401 Unauthorized` | Sesión ausente, inválida, revocada o caducada. |
+| `403 Forbidden` | Origen/transporte o token CSRF rechazado por los middlewares existentes. |
+| `500 Internal Server Error` | Error interno genérico, sin detalles de persistencia. El resultado de la escritura puede ser incierto si se pierde la confirmación. |
+
+El endpoint no lista, busca, modifica ni elimina partidos. Las historias posteriores deben filtrar toda operación por ID de partido y propietario autenticado.
