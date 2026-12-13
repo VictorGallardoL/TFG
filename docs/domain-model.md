@@ -1,5 +1,5 @@
 # Modelo de dominio — contexto parcial
-El partido contiene su marcador. Las estadísticas y análisis (posesión, mapas de calor y otros) se vinculan al partido según el modelo aprobado. Cada partido pertenece al usuario que lo registra. No inventar cardinalidades, entidades, tablas ni atributos a partir de esta guía.
+Un partido pertenece al usuario que lo registra. Para HU-11, el partido contiene los datos aprobados descritos abajo. Las estadísticas y análisis (posesión, mapas de calor y otros) se vinculan al partido según historias posteriores y no se crean en HU-11.
 
 Incorporar el UML final acordado con el tutor o una referencia a su ubicación. Para cada HU, contrastar el modelo real y documentar discrepancias antes de implementar. No realizar migraciones ni cambios de dominio no aprobados.
 
@@ -46,3 +46,19 @@ Las sesiones siguen referenciando `_id` del usuario mediante `idUsuario`, no su 
 La revocación impide autenticar nuevas solicitudes; no cancela una actualización que ya superó la autenticación y está ejecutándose. Esa operación admitida puede finalizar después del logout, mientras que el frontend debe descartar su respuesta privada antigua. Un aborto en el navegador solo interrumpe la espera del cliente y no garantiza cancelar la escritura del servidor.
 
 Si la respuesta de escritura se pierde o llega un `5xx`, una lectura posterior de perfil devuelve el estado observado en ese instante. No actúa como barrera frente a una actualización anterior que todavía esté en curso y pueda completarse después; el cliente puede necesitar repetir la lectura para reconciliar el estado.
+## Partido (HU-11)
+
+Los partidos se guardan en la colección MongoDB `partidos`. No se crean colecciones independientes para equipos o marcadores.
+
+| Atributo | Descripción |
+|---|---|
+| `_id` | Identificador generado por el servidor y expuesto en la API como `id`. |
+| `idUsuario` | Referencia al `_id` de `usuarios`, obtenida exclusivamente de la sesión autenticada. Cada partido pertenece a un único usuario, incluidos los administradores. |
+| `equipoLocal` | Texto obligatorio de 1 a 100 caracteres Unicode tras eliminar espacios exteriores. |
+| `equipoVisitante` | Texto obligatorio de 1 a 100 caracteres Unicode tras eliminar espacios exteriores. |
+| `fecha` | Fecha de calendario válida con formato `YYYY-MM-DD`. |
+| `ubicacion` | Texto opcional de hasta 150 caracteres tras eliminar espacios exteriores. |
+| `marcador` | Objeto opcional con `local` y `visitante`, ambos enteros seguros no negativos. Si se proporciona, ambos valores son obligatorios. Un marcador omitido representa resultado desconocido y no equivale a `0-0`. |
+| `fechaRegistro` | Fecha generada por el servidor al registrar el partido. |
+
+HU-11 no almacena vídeos ni crea datos de procesamiento, estadísticas o análisis.

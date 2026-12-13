@@ -25,7 +25,8 @@ async function iniciar() {
   const usuarios = await conectarUsuarios({ uri, nombreBase });
   try {
     const autenticacion = { configuracion, usuarios, sesiones: await usuarios.conectarSesiones() };
-    const app = crearApp({ crearUsuario: usuarios.crearUsuario, autenticacion });
+    const partidos = usuarios.conectarPartidos();
+    const app = crearApp({ crearUsuario: usuarios.crearUsuario, autenticacion, partidos });
     const servidor = app.listen(puerto, host);
     await once(servidor, "listening");
     console.info("API de BMVISION iniciada.");
