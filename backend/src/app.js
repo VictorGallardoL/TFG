@@ -216,6 +216,53 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
     const exigirCsrf = crearMiddlewareCsrf(autenticacion);
     const limitadorReautenticacion = crearLimitadorReautenticacion();
 
+    if (partidos) {
+      app.get(
+        "/api/v1/partidos",
+        (_peticion, respuesta, siguiente) => {
+          respuesta.set("Cache-Control", "no-store");
+          siguiente();
+        },
+        exigirSesion,
+        async (peticion, respuesta) => {
+          const tieneCuerpo = Number(peticion.get("Content-Length") ?? 0) > 0
+            || peticion.get("Transfer-Encoding") !== undefined
+            || peticion.body !== undefined;
+          if (Object.keys(peticion.query ?? {}).length > 0 || tieneCuerpo) {
+            return respuesta.status(400).json({ mensaje: "La consulta no admite parámetros ni cuerpo." });
+          }
+
+          try {
+            const documentos = await partidos.listarPartidos(respuesta.locals.idUsuario);
+            return respuesta.status(200).json({
+              partidos: documentos.map((partido) => ({
+                id: partido._id.toString(),
+                equipoLocal: partido.equipoLocal,
+                equipoVisitante: partido.equipoVisitante,
+                fecha: partido.fecha,
+                ...(partido.ubicacion !== undefined ? { ubicacion: partido.ubicacion } : {}),
+                ...(partido.marcador !== undefined ? {
+                  marcador: {
+                    local: partido.marcador.local,
+                    visitante: partido.marcador.visitante,
+                  },
+                } : {}),
+              })),
+            });
+          } catch {
+            return respuesta.status(500).json({ mensaje: "No se pudo consultar el listado de partidos. Inténtalo de nuevo." });
+          }
+        },
+      );
+    }
+
+    app.use("/api/v1/partidos", (error, peticion, respuesta, siguiente) => {
+      if (peticion.method !== "GET") return siguiente(error);
+      if (respuesta.headersSent) return siguiente(error);
+      respuesta.set("Cache-Control", "no-store");
+      return respuesta.status(500).json({ mensaje: "No se pudo consultar el listado de partidos. Inténtalo de nuevo." });
+    });
+
     app.put(
       "/api/v1/perfil",
       (_peticion, respuesta, siguiente) => {

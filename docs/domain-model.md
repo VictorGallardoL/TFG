@@ -46,6 +46,12 @@ Las sesiones siguen referenciando `_id` del usuario mediante `idUsuario`, no su 
 La revocación impide autenticar nuevas solicitudes; no cancela una actualización que ya superó la autenticación y está ejecutándose. Esa operación admitida puede finalizar después del logout, mientras que el frontend debe descartar su respuesta privada antigua. Un aborto en el navegador solo interrumpe la espera del cliente y no garantiza cancelar la escritura del servidor.
 
 Si la respuesta de escritura se pierde o llega un `5xx`, una lectura posterior de perfil devuelve el estado observado en ese instante. No actúa como barrera frente a una actualización anterior que todavía esté en curso y pueda completarse después; el cliente puede necesitar repetir la lectura para reconciliar el estado.
+## Consulta de partidos (HU-10)
+
+HU-10 reutiliza los documentos de la colección `partidos` creados en HU-11; no añade atributos ni cambia la forma almacenada. La consulta limita los resultados directamente por el `idUsuario` obtenido de la sesión autenticada, también para administradores, y proyecta solo los campos necesarios para el listado. La API expone `_id` como `id`, pero no expone `idUsuario`, `fechaRegistro` ni otros atributos internos en esta respuesta.
+
+El orden es `fecha` descendente y `_id` descendente como desempate determinista. MongoDB mantiene el índice compuesto `{ idUsuario: 1, fecha: -1, _id: -1 }`. El listado no tiene paginación en HU-10; si el volumen crece, la paginación por cursor sobre fecha e identificador es una mejora futura para controlar memoria y transferencia.
+
 ## Partido (HU-11)
 
 Los partidos se guardan en la colección MongoDB `partidos`. No se crean colecciones independientes para equipos o marcadores.

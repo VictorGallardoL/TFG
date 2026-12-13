@@ -63,6 +63,7 @@ export async function iniciarStackLogin() {
     basePropia = true;
     usuarios = await conectarUsuarios({ uri, nombreBase });
     const sesiones = await usuarios.conectarSesiones();
+    const partidos = await usuarios.conectarPartidos();
     await new Promise((resolver, rechazar) => {
       servidor.once("error", rechazar);
       servidor.listen(0, host, resolver);
@@ -76,7 +77,7 @@ export async function iniciarStackLogin() {
     app = crearApp({
       crearUsuario: usuarios.crearUsuario,
       autenticacion: { configuracion, usuarios, sesiones },
-      partidos: usuarios.conectarPartidos(),
+      partidos,
     });
     return {
       url: frontend.url,
