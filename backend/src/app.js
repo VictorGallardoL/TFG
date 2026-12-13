@@ -254,6 +254,56 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
           }
         },
       );
+
+      app.get(
+        "/api/v1/partidos/:idPartido",
+        (_peticion, respuesta, siguiente) => {
+          respuesta.set("Cache-Control", "no-store");
+          siguiente();
+        },
+        exigirSesion,
+        async (peticion, respuesta) => {
+          const tieneCuerpo = Number(peticion.get("Content-Length") ?? 0) > 0
+            || peticion.get("Transfer-Encoding") !== undefined
+            || peticion.body !== undefined;
+          if (Object.keys(peticion.query ?? {}).length > 0 || tieneCuerpo) {
+            return respuesta.status(400).json({ mensaje: "La consulta no admite parámetros ni cuerpo." });
+          }
+
+          const { idPartido } = peticion.params;
+          if (!/^[a-f\d]{24}$/i.test(idPartido)) {
+            return respuesta.status(400).json({ mensaje: "El identificador del partido no es válido." });
+          }
+
+          try {
+            const partido = await partidos.buscarPartidoPorIdYUsuario(idPartido, respuesta.locals.idUsuario);
+            if (!partido) {
+              return respuesta.status(404).json({ mensaje: "No se encontró el partido solicitado." });
+            }
+
+            return respuesta.status(200).json({
+              id: partido._id.toString(),
+              equipoLocal: partido.equipoLocal,
+              equipoVisitante: partido.equipoVisitante,
+              fecha: partido.fecha,
+              ...(partido.ubicacion !== undefined ? { ubicacion: partido.ubicacion } : {}),
+              ...(partido.marcador !== undefined ? {
+                marcador: {
+                  local: partido.marcador.local,
+                  visitante: partido.marcador.visitante,
+                },
+              } : {}),
+            });
+          } catch {
+            return respuesta.status(500).json({ mensaje: "No se pudo consultar el detalle del partido. Inténtalo de nuevo." });
+          }
+        },
+        (error, _peticion, respuesta, siguiente) => {
+          if (respuesta.headersSent) return siguiente(error);
+          respuesta.set("Cache-Control", "no-store");
+          return respuesta.status(500).json({ mensaje: "No se pudo consultar el detalle del partido. Inténtalo de nuevo." });
+        },
+      );
     }
 
     app.use("/api/v1/partidos", (error, peticion, respuesta, siguiente) => {

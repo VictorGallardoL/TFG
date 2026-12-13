@@ -178,3 +178,36 @@ La respuesta satisfactoria incluye el identificador público `id`, los campos pr
 | `500 Internal Server Error` | Error interno genérico, sin detalles de persistencia. El resultado de la escritura puede ser incierto si se pierde la confirmación. |
 
 El endpoint no lista, busca, modifica ni elimina partidos. Las historias posteriores deben filtrar toda operación por ID de partido y propietario autenticado.
+
+## Consulta individual de partido (HU-12)
+
+### `GET /api/v1/partidos/{idPartido}`
+
+Ruta privada de solo lectura. El identificador debe contener exactamente 24 caracteres hexadecimales. La identidad y el propietario proceden exclusivamente de la sesión vigente, también para administradores. La API consulta MongoDB una sola vez mediante `_id` e `idUsuario` conjuntamente y proyecta solo los campos públicos. Un partido inexistente y uno de otro usuario producen la misma respuesta `404`. No requiere token CSRF; conserva las comprobaciones existentes de sesión, origen de lectura, transporte y versión de credenciales.
+
+No admite cuerpo ni parámetros de consulta. Todas las respuestas, incluidos los rechazos y errores, llevan `Cache-Control: no-store`. Los errores usan `{"mensaje":"<mensaje>"}` y no exponen información interna ni datos de otros usuarios.
+
+La respuesta `200 OK` es el objeto directo, sin envoltura adicional:
+
+```json
+{
+  "id": "507f1f77bcf86cd799439011",
+  "equipoLocal": "Equipo local",
+  "equipoVisitante": "Equipo visitante",
+  "fecha": "2026-03-10",
+  "ubicacion": "Pabellón",
+  "marcador": { "local": 0, "visitante": 0 }
+}
+```
+
+Solo se incluyen `id`, `equipoLocal`, `equipoVisitante`, `fecha` y, si existen, `ubicacion` y `marcador`. Se omiten `fechaRegistro`, `idUsuario` y atributos internos. Un marcador ausente indica resultado desconocido; `{ "local": 0, "visitante": 0 }` es un resultado explícito de 0-0.
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | Partido propio encontrado; responde con el objeto público descrito. |
+| `400 Bad Request` | Identificador inválido, cuerpo presente o parámetros de consulta no admitidos. |
+| `401 Unauthorized` / `403 Forbidden` | Se mantienen los estados de sesión y las comprobaciones de origen/transporte de los middlewares existentes. |
+| `404 Not Found` | Partido inexistente o perteneciente a otra cuenta; mismo estado y cuerpo en ambos casos. |
+| `500 Internal Server Error` | Error interno genérico, sin detalles de persistencia. |
+
+La búsqueda por `_id` aprovecha el índice único existente de MongoDB; se conserva el índice compuesto de HU-10 y no se añaden índices ni campos al modelo.

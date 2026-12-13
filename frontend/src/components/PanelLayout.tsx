@@ -83,7 +83,7 @@ export default function PanelLayout() {
             <NavLink
               key={ruta}
               to={ruta}
-              end
+              end={ruta !== "/app/partidos"}
               onClick={cerrarMenu}
               className={({ isActive }) =>
                 `panel-enlace ${isActive ? "activo" : ""}`

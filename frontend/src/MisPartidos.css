@@ -24,12 +24,31 @@
   list-style: none;
 }
 
+.mis-partidos-lista > li {
+  min-width: 0;
+}
+
 .mis-partidos-tarjeta {
   min-width: 0;
+  display: block;
   margin-top: 0;
   padding: clamp(18px, 2vw, 24px);
   border-radius: 14px;
   box-shadow: none;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.mis-partidos-enlace:hover {
+  border-color: #b6d6eb;
+  box-shadow: 0 8px 20px rgb(18 62 93 / 9%);
+  transform: translateY(-2px);
+}
+
+.mis-partidos-enlace:focus-visible {
+  outline: 3px solid #116db4;
+  outline-offset: 3px;
 }
 
 .mis-partidos-cabecera-tarjeta {
@@ -158,5 +177,15 @@
 @media (min-width: 1100px) {
   .mis-partidos-lista {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mis-partidos-tarjeta {
+    transition: none;
+  }
+
+  .mis-partidos-enlace:hover {
+    transform: none;
   }
 }

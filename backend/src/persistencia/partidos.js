@@ -21,6 +21,22 @@ export async function conectarPartidos(base) {
         },
       ).sort({ fecha: -1, _id: -1 }).toArray();
     },
+    buscarPartidoPorIdYUsuario(idPartido, idUsuario) {
+      return partidos.findOne(
+        { _id: new ObjectId(idPartido), idUsuario },
+        {
+          projection: {
+            _id: 1,
+            equipoLocal: 1,
+            equipoVisitante: 1,
+            fecha: 1,
+            ubicacion: 1,
+            "marcador.local": 1,
+            "marcador.visitante": 1,
+          },
+        },
+      );
+    },
     async crearPartido({
       idUsuario,
       fechaRegistro,
