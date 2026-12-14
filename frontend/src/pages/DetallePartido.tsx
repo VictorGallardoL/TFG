@@ -1,6 +1,6 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
-import { ArrowLeft, CalendarDays, MapPin, Pencil, Shield } from "lucide-react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { ArrowLeft, CalendarDays, MapPin, Pencil, Shield, Trash2, TriangleAlert } from "lucide-react";
 import {
   CierreSesionContexto,
   guardarIdSesionActual,
@@ -32,6 +32,8 @@ type ResultadoConsulta =
   | { status: 401; partido: null; identidad: string | null }
   | { status: 404 | 400; partido: null; identidad: string }
   | { status: number; partido: null; identidad: string };
+type EstadoEliminacion = "eliminando" | "reconciliando" | null;
+type RespuestaEliminacion = { etapa: "csrf"; status: number; token: string | null } | { etapa: "delete"; status: number };
 
 const mensajeError = "No se pudo cargar el partido. Comprueba tu conexión e inténtalo de nuevo.";
 
@@ -136,6 +138,7 @@ async function leerJson(respuesta: Response) {
 
 export default function DetallePartido() {
   const { idPartido = "" } = useParams();
+  const navegar = useNavigate();
   const location = useLocation();
   const cierreSesion = useContext(CierreSesionContexto);
   const [partido, setPartido] = useState<Partido | null>(null);
@@ -143,12 +146,24 @@ export default function DetallePartido() {
   const [reintento, setReintento] = useState(0);
   const [mensaje, setMensaje] = useState(mensajeError);
   const [cuentaConfirmada, setCuentaConfirmada] = useState<string | null>(null);
+  const [dialogoEliminacionAbierto, setDialogoEliminacionAbierto] = useState(false);
+  const [estadoEliminacion, setEstadoEliminacion] = useState<EstadoEliminacion>(null);
+  const [avisoEliminacion, setAvisoEliminacion] = useState("");
+  const [errorEliminacion, setErrorEliminacion] = useState("");
   const secuencia = useRef(0);
   const cancelarActual = useRef<(() => void) | null>(null);
   const cierreActual = useRef(cierreSesion);
   const cuentaDatos = useRef<string | null>(null);
+  const idPartidoActual = useRef(idPartido);
   const confirmarCuentaEnReintento = useRef(false);
   const reconciliacionUsada = useRef(false);
+  const botonEliminar = useRef<HTMLButtonElement>(null);
+  const botonCancelarEliminacion = useRef<HTMLButtonElement>(null);
+  const dialogoEliminacion = useRef<HTMLDivElement>(null);
+  const dialogoAbiertoAnterior = useRef(false);
+  const secuenciaEliminacion = useRef(0);
+  const cancelarEliminacion = useRef<(() => void) | null>(null);
+  const eliminacionEnCurso = useRef(false);
   const estadoNavegacion = location.state as { partidoActualizado?: boolean; escrituraConfirmada?: boolean; avisoActualizacion?: string } | null;
   const errorAlRecuperarDetalle = estado === "error" || estado === "noEncontrado";
   const avisoActualizacion = !estadoNavegacion?.partidoActualizado
@@ -163,6 +178,24 @@ export default function DetallePartido() {
 
   useEffect(() => { cierreActual.current = cierreSesion; }, [cierreSesion]);
 
+  useLayoutEffect(() => {
+    idPartidoActual.current = idPartido;
+    if (dialogoEliminacionAbierto) {
+      if (estadoEliminacion) dialogoEliminacion.current?.focus();
+      else botonCancelarEliminacion.current?.focus();
+    } else if (dialogoAbiertoAnterior.current && cierreActual.current?.estado !== "enCurso") {
+      botonEliminar.current?.focus();
+    }
+    dialogoAbiertoAnterior.current = dialogoEliminacionAbierto;
+  }, [dialogoEliminacionAbierto, estadoEliminacion, idPartido]);
+
+  useEffect(() => () => {
+    secuenciaEliminacion.current += 1;
+    eliminacionEnCurso.current = false;
+    cancelarEliminacion.current?.();
+    cancelarEliminacion.current = null;
+  }, [idPartido]);
+
   useEffect(() => {
     const retirarPreparador = registrarPreparadorCierreSesion(() => {
       secuencia.current += 1;
@@ -172,6 +205,14 @@ export default function DetallePartido() {
       setCuentaConfirmada(null);
       setPartido(null);
       setEstado("oculto");
+      secuenciaEliminacion.current += 1;
+      eliminacionEnCurso.current = false;
+      cancelarEliminacion.current?.();
+      cancelarEliminacion.current = null;
+      setDialogoEliminacionAbierto(false);
+      setEstadoEliminacion(null);
+      setAvisoEliminacion("");
+      setErrorEliminacion("");
     });
     return () => { retirarPreparador(); };
   }, []);
@@ -186,6 +227,14 @@ export default function DetallePartido() {
 
     const idSolicitud = ++secuencia.current;
     cancelarActual.current?.();
+    secuenciaEliminacion.current += 1;
+    eliminacionEnCurso.current = false;
+    cancelarEliminacion.current?.();
+    cancelarEliminacion.current = null;
+    setDialogoEliminacionAbierto(false);
+    setEstadoEliminacion(null);
+    setAvisoEliminacion("");
+    setErrorEliminacion("");
     setPartido(null);
     setCuentaConfirmada(null);
     setEstado("cargando");
@@ -324,6 +373,183 @@ export default function DetallePartido() {
   const datosVisibles = estado !== "oculto" && cierreSesion?.estado !== "enCurso"
     && cuentaConfirmada === obtenerIdSesionActual();
 
+  const cerrarDialogoEliminacion = () => {
+    if (estadoEliminacion) return;
+    setDialogoEliminacionAbierto(false);
+  };
+
+  const manejarTecladoDialogo = useCallback((evento: globalThis.KeyboardEvent) => {
+    if (!dialogoEliminacionAbierto) return;
+    if (evento.key === "Escape" && !estadoEliminacion) {
+      evento.preventDefault();
+      setDialogoEliminacionAbierto(false);
+      return;
+    }
+    if (evento.key !== "Tab") return;
+    const objetivos = dialogoEliminacion.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+    if (!objetivos?.length) {
+      evento.preventDefault();
+      dialogoEliminacion.current?.focus();
+      return;
+    }
+    const primero = objetivos[0];
+    const ultimo = objetivos[objetivos.length - 1];
+    if (!dialogoEliminacion.current?.contains(document.activeElement)) {
+      evento.preventDefault();
+      (evento.shiftKey ? ultimo : primero).focus();
+    } else if (evento.shiftKey && document.activeElement === primero) {
+      evento.preventDefault();
+      ultimo.focus();
+    } else if (!evento.shiftKey && document.activeElement === ultimo) {
+      evento.preventDefault();
+      primero.focus();
+    }
+  }, [dialogoEliminacionAbierto, estadoEliminacion]);
+
+  useEffect(() => {
+    if (!dialogoEliminacionAbierto) return;
+    document.addEventListener("keydown", manejarTecladoDialogo, true);
+    return () => document.removeEventListener("keydown", manejarTecladoDialogo, true);
+  }, [dialogoEliminacionAbierto, manejarTecladoDialogo]);
+
+  const confirmarEliminacion = () => {
+    const identidad = cuentaConfirmada;
+    if (eliminacionEnCurso.current || !partido || !identidad || !datosVisibles
+      || cierreActual.current?.estado === "enCurso" || idPartido.toLowerCase() !== partido.id.toLowerCase()) return;
+    const secuenciaSolicitud = ++secuenciaEliminacion.current;
+    const idSolicitado = idPartido;
+    const vigente = () => secuenciaSolicitud === secuenciaEliminacion.current
+      && idPartidoActual.current === idSolicitado
+      && cierreActual.current?.estado !== "enCurso"
+      && obtenerIdSesionActual() === identidad
+      && cuentaDatos.current === identidad;
+    let deleteEnviado = false;
+    eliminacionEnCurso.current = true;
+    setEstadoEliminacion("eliminando");
+    setAvisoEliminacion("");
+    setErrorEliminacion("");
+
+    cancelarEliminacion.current = solicitar(async (signal): Promise<RespuestaEliminacion> => {
+      const csrf = await fetch("/api/v1/auth/csrf", {
+        credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+      });
+      const datosCsrf = await leerJson(csrf);
+      const token = objeto(datosCsrf) && typeof datosCsrf.token === "string" && datosCsrf.token
+        ? datosCsrf.token
+        : null;
+      if (csrf.status !== 200 || !token) return { etapa: "csrf", status: csrf.status, token: null };
+
+      deleteEnviado = true;
+      const respuesta = await fetch(`/api/v1/partidos/${encodeURIComponent(idSolicitado)}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        headers: { "X-CSRF-Token": token },
+        signal,
+      });
+      return { etapa: "delete", status: respuesta.status };
+    }, (resultado) => {
+      cancelarEliminacion.current = null;
+      if (!vigente()) return;
+
+      const mostrarError = (texto: string) => {
+        eliminacionEnCurso.current = false;
+        setEstadoEliminacion(null);
+        setDialogoEliminacionAbierto(false);
+        setErrorEliminacion(texto);
+      };
+
+      const tratarSesionInvalida = () => {
+        eliminacionEnCurso.current = false;
+        setEstadoEliminacion(null);
+        setDialogoEliminacionAbierto(false);
+        setPartido(null);
+        setCuentaConfirmada(null);
+        setEstado("oculto");
+        if (cierreActual.current?.revalidarSesion(cierreActual.current.version)) {
+          confirmarCuentaEnReintento.current = true;
+          setReintento((anterior) => anterior + 1);
+        } else {
+          invalidarIdSesionActual();
+          cuentaDatos.current = null;
+          setMensaje("La sesión debe volver a comprobarse antes de mostrar este partido.");
+          setEstado("error");
+        }
+      };
+
+      const reconciliar = () => {
+        setEstadoEliminacion("reconciliando");
+        cancelarEliminacion.current = solicitar(async (signal) => {
+          const respuesta = await fetch(`/api/v1/partidos/${encodeURIComponent(idSolicitado)}`, {
+            credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+          });
+          const actual = respuesta.status === 200 ? leerPartido(await leerJson(respuesta), idSolicitado) : null;
+          if (respuesta.status === 200 && !actual) throw new Error("Respuesta de detalle no válida");
+          return { status: respuesta.status, partido: actual };
+        }, (lectura) => {
+          cancelarEliminacion.current = null;
+          if (!vigente()) return;
+          eliminacionEnCurso.current = false;
+          setEstadoEliminacion(null);
+          setDialogoEliminacionAbierto(false);
+          if (lectura.tipo === "respuesta" && lectura.valor.status === 401) {
+            tratarSesionInvalida();
+            return;
+          }
+          if (lectura.tipo === "respuesta" && lectura.valor.status === 404) {
+            navegar("/app/partidos", { replace: true, state: { avisoPartidoNoDisponible: true, cuentaId: identidad } });
+            return;
+          }
+          if (lectura.tipo === "respuesta" && lectura.valor.status === 200 && lectura.valor.partido) {
+            setPartido(lectura.valor.partido);
+            setAvisoEliminacion("La consulta observó que el partido sigue disponible. Una petición de eliminación anterior aún podría finalizar después.");
+            return;
+          }
+          setAvisoEliminacion("No se pudo comprobar el estado del partido. No es posible confirmar si la eliminación se completó.");
+        });
+      };
+
+      if (resultado.tipo === "cancelada") return;
+      if (resultado.tipo !== "respuesta") {
+        if (deleteEnviado) reconciliar();
+        else mostrarError(resultado.tipo === "timeout"
+          ? "La preparación de seguridad tardó demasiado. No se envió la eliminación."
+          : "No se pudo preparar la protección de seguridad. No se envió la eliminación.");
+        return;
+      }
+
+      const { etapa, status } = resultado.valor;
+      if (etapa === "csrf") {
+        if (status === 401) tratarSesionInvalida();
+        else mostrarError(status === 403
+          ? "La solicitud fue rechazada por los controles de seguridad. No se eliminó el partido."
+          : "No se pudo preparar la protección de seguridad. No se envió la eliminación.");
+        return;
+      }
+      if (status === 204) {
+        eliminacionEnCurso.current = false;
+        setEstadoEliminacion(null);
+        navegar("/app/partidos", {
+          replace: true,
+          state: { partidoEliminado: true, confirmacionEliminacion: "El partido se eliminó correctamente.", cuentaId: identidad },
+        });
+      } else if (status === 401) {
+        tratarSesionInvalida();
+      } else if (status === 400 || status === 403) {
+        mostrarError(status === 403
+          ? "La solicitud fue rechazada por los controles de seguridad. No se eliminó el partido."
+          : "La solicitud de eliminación no es válida. No se eliminó el partido.");
+      } else if (status === 404) {
+        eliminacionEnCurso.current = false;
+        setEstadoEliminacion(null);
+        navegar("/app/partidos", { replace: true, state: { avisoPartidoNoDisponible: true, cuentaId: identidad } });
+      } else {
+        reconciliar();
+      }
+    });
+  };
+
   return (
     <section className="panel-pagina detalle-partido-pagina" aria-busy={estado === "cargando"}>
       <Link className="detalle-partido-volver" to="/app/partidos">
@@ -333,12 +559,26 @@ export default function DetallePartido() {
       <div className="detalle-partido-encabezado">
         <h1>Detalle del partido</h1>
         {datosVisibles && estado === "cargado" && partido && partido.id.toLowerCase() === idPartido.toLowerCase() && (
-          <Link className="partidos-boton partidos-boton-principal detalle-partido-editar" to={`/app/partidos/${encodeURIComponent(idPartido)}/editar`}>
-            <Pencil size={17} aria-hidden="true" />
-            <span>Editar partido</span>
-          </Link>
+          <div className="detalle-partido-acciones">
+            <Link className="partidos-boton partidos-boton-principal detalle-partido-editar" to={`/app/partidos/${encodeURIComponent(idPartido)}/editar`}>
+              <Pencil size={17} aria-hidden="true" />
+              <span>Editar partido</span>
+            </Link>
+            <button
+              ref={botonEliminar}
+              className="partidos-boton detalle-partido-eliminar"
+              type="button"
+              onClick={() => { setEstadoEliminacion(null); setErrorEliminacion(""); setAvisoEliminacion(""); setDialogoEliminacionAbierto(true); }}
+            >
+              <Trash2 size={17} aria-hidden="true" />
+              <span>Eliminar partido</span>
+            </button>
+          </div>
         )}
       </div>
+
+      {errorEliminacion && datosVisibles && <div className="detalle-partido-mensaje" role="alert"><p>{errorEliminacion}</p></div>}
+      {avisoEliminacion && datosVisibles && <div className="detalle-partido-aviso-eliminacion" role="status" aria-live="polite"><p>{avisoEliminacion}</p></div>}
 
       {avisoActualizacion && <p className={`detalle-partido-aviso-actualizacion${errorAlRecuperarDetalle && estadoNavegacion?.escrituraConfirmada ? " detalle-partido-aviso-actualizacion-fallo" : ""}`} role="status" aria-live="polite">{avisoActualizacion}</p>}
 
@@ -400,6 +640,42 @@ export default function DetallePartido() {
             )}
           </dl>
         </article>
+      )}
+
+      {dialogoEliminacionAbierto && datosVisibles && partido && partido.id.toLowerCase() === idPartido.toLowerCase() && (
+        <div className="detalle-partido-dialogo-fondo">
+          <div
+            ref={dialogoEliminacion}
+            className="detalle-partido-dialogo"
+            role="alertdialog"
+            tabIndex={-1}
+            aria-modal="true"
+            aria-labelledby="eliminar-partido-titulo"
+            aria-describedby="eliminar-partido-equipos eliminar-partido-descripcion"
+          >
+            <div className="detalle-partido-dialogo-icono" aria-hidden="true"><TriangleAlert size={25} /></div>
+            <h2 id="eliminar-partido-titulo">¿Eliminar partido?</h2>
+            <p id="eliminar-partido-equipos" className="detalle-partido-dialogo-equipos">{partido.equipoLocal} <span aria-hidden="true">vs.</span> {partido.equipoVisitante}</p>
+            <p id="eliminar-partido-descripcion">Esta acción es permanente y no se puede deshacer.</p>
+            {estadoEliminacion === "eliminando" && <p className="detalle-partido-dialogo-estado" role="status">Eliminando partido…</p>}
+            {estadoEliminacion === "reconciliando" && <p className="detalle-partido-dialogo-estado" role="status">Comprobando el estado del partido…</p>}
+            <div className="detalle-partido-dialogo-acciones">
+              <button
+                ref={botonCancelarEliminacion}
+                type="button"
+                className="partidos-boton partidos-boton-secundario"
+                onClick={cerrarDialogoEliminacion}
+                disabled={Boolean(estadoEliminacion)}
+              >Cancelar</button>
+              <button
+                type="button"
+                className="partidos-boton detalle-partido-eliminar"
+                onClick={confirmarEliminacion}
+                disabled={Boolean(estadoEliminacion)}
+              >{estadoEliminacion ? "Eliminando…" : "Eliminar partido"}</button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

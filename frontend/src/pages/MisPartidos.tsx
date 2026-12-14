@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { CalendarDays, MapPin, Plus, Shield } from "lucide-react";
 import {
   CierreSesionContexto,
@@ -139,6 +139,7 @@ async function leerJson(respuesta: Response) {
 }
 
 export default function MisPartidos() {
+  const location = useLocation();
   const cierreSesion = useContext(CierreSesionContexto);
   const [partidos, setPartidos] = useState<Partido[]>([]);
   const [estado, setEstado] = useState<Estado>("cargando");
@@ -151,6 +152,13 @@ export default function MisPartidos() {
   const confirmarCuentaEnReintento = useRef(false);
   const cierreActual = useRef(cierreSesion);
   const cuentaDatos = useRef<string | null>(null);
+  const estadoNavegacion = location.state as { partidoEliminado?: boolean; confirmacionEliminacion?: string; avisoPartidoNoDisponible?: boolean; cuentaId?: string } | null;
+  const mismoUsuarioNavegacion = Boolean(estadoNavegacion && estadoNavegacion.cuentaId === obtenerIdSesionActual());
+  const avisoEliminacion = mismoUsuarioNavegacion && estadoNavegacion?.partidoEliminado && typeof estadoNavegacion.confirmacionEliminacion === "string"
+    ? estadoNavegacion.confirmacionEliminacion
+    : mismoUsuarioNavegacion && estadoNavegacion?.avisoPartidoNoDisponible
+      ? "El partido ya no está disponible."
+      : "";
 
   useEffect(() => {
     cierreActual.current = cierreSesion;
@@ -326,6 +334,10 @@ export default function MisPartidos() {
           <span>Registrar partido</span>
         </Link>
       </div>
+
+      {datosVisibles && avisoEliminacion && (
+        <p className="mis-partidos-aviso-eliminacion" role="status" aria-live="polite">{avisoEliminacion}</p>
+      )}
 
       <section className="mis-partidos-seccion" aria-busy={estado === "cargando"}>
         {!datosVisibles && estado === "oculto" && cierreSesion?.estado !== "enCurso" && (

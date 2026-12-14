@@ -37,6 +37,9 @@ export async function conectarPartidos(base) {
         },
       );
     },
+    eliminarPartidoPorIdYUsuario(idPartido, idUsuario) {
+      return partidos.deleteOne({ _id: new ObjectId(idPartido), idUsuario });
+    },
     actualizarPartidoPorIdYUsuario(idPartido, idUsuario, datos) {
       const $set = {
         equipoLocal: datos.equipoLocal,

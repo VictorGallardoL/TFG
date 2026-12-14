@@ -10,6 +10,16 @@
   font-weight: 600;
 }
 
+.mis-partidos-aviso-eliminacion {
+  width: min(100%, 760px);
+  margin: 20px auto 0;
+  padding: 14px 18px;
+  border: 1px solid #f0c36d;
+  border-radius: 10px;
+  background: #fff8e6;
+  color: #624610;
+}
+
 .partidos-encabezado > .partidos-boton {
   gap: 8px;
   flex: 0 0 auto;
