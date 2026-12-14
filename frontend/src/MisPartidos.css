@@ -3,6 +3,66 @@
   margin-top: 28px;
 }
 
+.panel-recientes-encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.panel-recientes-encabezado h2 {
+  margin: 0;
+  color: #182638;
+  font-size: clamp(20px, 2vw, 24px);
+}
+
+.panel-recientes-todos {
+  flex: 0 0 auto;
+  color: #116db4;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.panel-recientes-todos:focus-visible {
+  border-radius: 3px;
+  outline: 3px solid #116db4;
+  outline-offset: 3px;
+}
+
+.panel-recientes .mis-partidos-tarjeta {
+  margin-top: 0;
+}
+
+.panel-recientes .mis-partidos-lista {
+  gap: 16px;
+}
+
+.panel-recientes .partidos-vacio {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  margin-top: 0;
+  padding: 24px;
+}
+
+.panel-recientes .partidos-vacio h3 {
+  margin: 0;
+  color: #182638;
+}
+
+.panel-recientes .partidos-vacio .partidos-boton {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .panel-recientes-encabezado {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
 .mis-partidos-conteo {
   margin-top: 8px !important;
   color: #475569 !important;
