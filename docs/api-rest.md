@@ -211,3 +211,34 @@ Solo se incluyen `id`, `equipoLocal`, `equipoVisitante`, `fecha` y, si existen, 
 | `500 Internal Server Error` | Error interno genérico, sin detalles de persistencia. |
 
 La búsqueda por `_id` aprovecha el índice único existente de MongoDB; se conserva el índice compuesto de HU-10 y no se añaden índices ni campos al modelo.
+
+## Modificación de partido (HU-13)
+
+### `PUT /api/v1/partidos/{idPartido}`
+
+Ruta privada que actualiza un partido propio. El identificador debe contener exactamente 24 caracteres hexadecimales. La identidad y el propietario proceden exclusivamente de la sesión vigente, también para administradores. La API rechaza cuerpo JSON inválido, identificadores inválidos y propiedades no permitidas. El cuerpo representa todos los campos editables:
+
+| Campo | Requisito |
+|---|---|
+| `equipoLocal` | Obligatorio, cadena recortada de 1 a 100 caracteres Unicode. |
+| `equipoVisitante` | Obligatorio, cadena recortada de 1 a 100 caracteres Unicode. |
+| `fecha` | Obligatoria, fecha de calendario válida en formato `YYYY-MM-DD`. |
+| `ubicacion` | Opcional, cadena recortada de hasta 150 caracteres. Si se omite o queda vacía tras recortarla, se elimina la ubicación almacenada. |
+| `marcador` | Opcional. Si se incluye, debe ser un objeto exacto con `local` y `visitante`, ambos enteros seguros no negativos. Si se omite, se elimina el marcador almacenado. Un marcador omitido representa resultado desconocido; `{ "local": 0, "visitante": 0 }` es un resultado explícito de 0-0. |
+
+Se rechazan propiedades adicionales, incluidos `id`, `_id`, `idUsuario`, `fechaRegistro` y cualquier otro atributo interno. La escritura requiere `Content-Type: application/json`, sesión autenticada, origen permitido, transporte admitido, controles existentes de `Sec-Fetch-Site` y `X-CSRF-Token` válido ligado a la sesión. No requiere ni utiliza `PATCH`.
+
+La respuesta satisfactoria es el objeto público directo descrito en HU-12: `id`, los dos equipos, la fecha y, cuando existan, ubicación y marcador. Omite `idUsuario`, `fechaRegistro` y cualquier atributo interno. Todas las respuestas, incluidos los errores de parseo y los rechazos de middleware, llevan `Cache-Control: no-store`. Los errores usan `{"mensaje":"<mensaje>"}` y no exponen información interna.
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | Partido actualizado; responde con la representación pública actualizada. |
+| `400 Bad Request` | Identificador, cuerpo JSON, campos o valores inválidos; propiedad adicional; cuerpo o parámetros no admitidos. No se modifica el partido. |
+| `401 Unauthorized` | Sesión ausente, inválida, revocada o caducada, según los middlewares existentes. |
+| `403 Forbidden` | Origen, transporte, `Sec-Fetch-Site` o token CSRF rechazado, según los middlewares existentes. |
+| `404 Not Found` | Partido inexistente o perteneciente a otra cuenta; ambos casos tienen la misma respuesta. |
+| `500 Internal Server Error` | Error interno genérico. Si se pierde la confirmación, el resultado de escritura puede ser incierto. |
+
+MongoDB actualiza atómicamente un documento con una única operación filtrada por `_id` e `idUsuario` de la sesión. Utiliza `$set` y `$unset` exclusivamente sobre los campos editables y devuelve la representación pública desde la propia operación. No reemplaza el documento, cambia su esquema ni añade índices. La política es *last write wins*: no se detectan cambios concurrentes desde otras pestañas o dispositivos y no se devuelve `409` por concurrencia.
+
+Ante timeout, error de transporte o respuesta ambigua, el cliente no repite automáticamente la escritura y consulta `GET /api/v1/partidos/{idPartido}` para reconciliar el estado observado antes de permitir otro envío. Esa lectura no garantiza que una escritura anterior todavía en curso no finalice después.

@@ -1,0 +1,127 @@
+.detalle-partido-encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.detalle-partido-encabezado h1 {
+  margin: 20px 0 24px;
+}
+
+.detalle-partido-editar {
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.detalle-partido-editar svg {
+  flex: 0 0 auto;
+}
+
+.panel-pagina .detalle-partido-aviso-actualizacion {
+  max-width: 900px;
+  margin: 0 0 18px;
+  padding: 12px 15px;
+  border: 1px solid #a9d8bd;
+  border-radius: 9px;
+  background: #effaf3;
+  color: #155c3b;
+  line-height: 1.5;
+}
+
+.panel-pagina .detalle-partido-aviso-actualizacion-fallo {
+  border-color: #f0c2c2;
+  background: #fff4f4;
+  color: #782929;
+}
+
+@media (max-width: 560px) {
+  .detalle-partido-encabezado {
+    align-items: flex-start;
+  }
+
+  .detalle-partido-encabezado h1 {
+    margin-bottom: 18px;
+  }
+
+  .detalle-partido-editar {
+    min-height: 42px;
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+}
+
+.editar-partido-pagina > h1 {
+  margin: 20px 0 24px;
+}
+
+.editar-partido-tarjeta {
+  margin-top: 20px;
+}
+
+.editar-partido-confirmacion {
+  margin: 0 0 16px;
+  color: #176345;
+  font-weight: 700;
+}
+
+.editar-partido-tarjeta .partido-mensaje-error {
+  border-color: #f0c2c2;
+  background: #fff4f4;
+  color: #782929;
+}
+
+.editar-partido-tarjeta .partido-mensaje-error p {
+  color: #782929;
+}
+
+.editar-partido-tarjeta .partido-mensaje-confirmacion {
+  border-color: #a9d8bd;
+  background: #effaf3;
+  color: #155c3b;
+}
+
+.editar-partido-tarjeta .partido-mensaje-confirmacion p {
+  color: #155c3b;
+}
+
+.editar-reconciliar {
+  margin-top: 12px;
+}
+
+.editar-partido-confirmar-salida {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  padding: 16px;
+  place-items: center;
+  background: rgb(15 35 55 / 36%);
+}
+
+.editar-partido-dialogo {
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid #d5dee7;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 18px 60px rgb(15 35 55 / 28%);
+}
+
+.editar-partido-confirmar-salida h2 {
+  margin: 0 0 8px;
+  color: #182638;
+  font-size: 19px;
+}
+
+.editar-partido-confirmar-salida p {
+  margin: 0;
+  color: #475569;
+  line-height: 1.5;
+}
+
+@media (max-width: 680px) {
+  .editar-partido-pagina .partido-marcador .partido-campos-dos {
+    row-gap: 12px;
+  }
+}

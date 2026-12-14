@@ -156,6 +156,12 @@
   background: #fff;
 }
 
+.detalle-partido-mensaje[role="alert"] {
+  border-color: #f0c2c2;
+  background: #fff4f4;
+  color: #782929;
+}
+
 .detalle-partido-mensaje p {
   margin: 0;
 }
@@ -173,13 +179,20 @@
   }
 
   .detalle-partido-enfrentamiento {
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(64px, 0.65fr) minmax(0, 1fr);
+    gap: 6px;
     padding-bottom: 28px;
   }
 
   .detalle-partido-equipo svg {
     width: 32px;
     height: 32px;
+  }
+
+  .detalle-partido-equipo h2 {
+    font-size: 13px;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .detalle-partido-marcador {
@@ -191,7 +204,7 @@
   }
 
   .detalle-partido-marcador small {
-    max-width: 88px;
+    max-width: 76px;
     text-align: center;
     font-size: 10px;
   }

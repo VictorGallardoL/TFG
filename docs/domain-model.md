@@ -74,3 +74,11 @@ HU-11 no almacena vídeos ni crea datos de procesamiento, estadísticas o análi
 HU-12 reutiliza el documento de partido de HU-11 sin cambiar su esquema ni sus índices. La consulta busca conjuntamente `_id` e `idUsuario`; este último se obtiene exclusivamente de la sesión autenticada, también para administradores. Una proyección explícita limita la lectura a `_id`, `equipoLocal`, `equipoVisitante`, `fecha`, `ubicacion` y los componentes `marcador.local` y `marcador.visitante`. La API expone `_id` como `id` y omite `idUsuario`, `fechaRegistro` y otros atributos internos. El marcador ausente sigue representando resultado desconocido, distinto de 0-0.
 
 La búsqueda puntual usa el índice único `_id` existente para localizar el documento y comprobar el propietario en la misma consulta. El índice compuesto `{ idUsuario: 1, fecha: -1, _id: -1 }` de HU-10 se conserva sin cambios; HU-12 no requiere un índice nuevo.
+
+## Modificación de partido (HU-13)
+
+HU-13 actualiza el documento de partido existente sin modificar su esquema ni sus índices. La API permite modificar `equipoLocal`, `equipoVisitante`, `fecha`, `ubicacion` y `marcador`; conserva `_id`, `idUsuario`, `fechaRegistro` y cualquier atributo ajeno a la historia. La identidad del propietario procede de la sesión, incluidos los accesos de administradores.
+
+La actualización se realiza en una sola operación MongoDB atómica filtrada por `_id` e `idUsuario`. `$set` aplica los valores validados y `$unset` elimina `ubicacion` o `marcador` cuando se omiten en el cuerpo o la ubicación queda vacía tras normalizarla. La representación pública actualizada se obtiene de esa operación. La omisión del marcador significa resultado desconocido; el objeto `{ "local": 0, "visitante": 0 }` representa 0-0.
+
+La política de escritura es *last write wins*. No se almacena versión ni se detectan modificaciones concurrentes desde otras pestañas o dispositivos. No se añaden campos ni índices para control de concurrencia.

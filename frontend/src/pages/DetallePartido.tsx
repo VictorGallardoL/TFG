@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
-import { ArrowLeft, CalendarDays, MapPin, Shield } from "lucide-react";
+import { Link, useLocation, useParams } from "react-router";
+import { ArrowLeft, CalendarDays, MapPin, Pencil, Shield } from "lucide-react";
 import {
   CierreSesionContexto,
   guardarIdSesionActual,
@@ -10,6 +10,7 @@ import {
   registrarPreparadorCierreSesion,
 } from "../autenticacion";
 import "../DetallePartido.css";
+import "../EditarPartido.css";
 
 type Partido = {
   id: string;
@@ -135,6 +136,7 @@ async function leerJson(respuesta: Response) {
 
 export default function DetallePartido() {
   const { idPartido = "" } = useParams();
+  const location = useLocation();
   const cierreSesion = useContext(CierreSesionContexto);
   const [partido, setPartido] = useState<Partido | null>(null);
   const [estado, setEstado] = useState<Estado>("cargando");
@@ -147,6 +149,17 @@ export default function DetallePartido() {
   const cuentaDatos = useRef<string | null>(null);
   const confirmarCuentaEnReintento = useRef(false);
   const reconciliacionUsada = useRef(false);
+  const estadoNavegacion = location.state as { partidoActualizado?: boolean; escrituraConfirmada?: boolean; avisoActualizacion?: string } | null;
+  const errorAlRecuperarDetalle = estado === "error" || estado === "noEncontrado";
+  const avisoActualizacion = !estadoNavegacion?.partidoActualizado
+    ? ""
+    : estadoNavegacion.escrituraConfirmada
+      ? estado === "cargado"
+        ? "Los cambios se guardaron correctamente."
+        : errorAlRecuperarDetalle
+          ? "Los cambios se guardaron correctamente, pero no se pudo recuperar el detalle actualizado."
+          : "Los cambios se guardaron correctamente. El detalle se está actualizando."
+      : estadoNavegacion.avisoActualizacion ?? "La consulta observó el estado del partido; una petición anterior aún podría finalizar después.";
 
   useEffect(() => { cierreActual.current = cierreSesion; }, [cierreSesion]);
 
@@ -317,7 +330,17 @@ export default function DetallePartido() {
         <ArrowLeft size={18} aria-hidden="true" />
         <span>Volver a Mis partidos</span>
       </Link>
-      <h1>Detalle del partido</h1>
+      <div className="detalle-partido-encabezado">
+        <h1>Detalle del partido</h1>
+        {datosVisibles && estado === "cargado" && partido && partido.id.toLowerCase() === idPartido.toLowerCase() && (
+          <Link className="partidos-boton partidos-boton-principal detalle-partido-editar" to={`/app/partidos/${encodeURIComponent(idPartido)}/editar`}>
+            <Pencil size={17} aria-hidden="true" />
+            <span>Editar partido</span>
+          </Link>
+        )}
+      </div>
+
+      {avisoActualizacion && <p className={`detalle-partido-aviso-actualizacion${errorAlRecuperarDetalle && estadoNavegacion?.escrituraConfirmada ? " detalle-partido-aviso-actualizacion-fallo" : ""}`} role="status" aria-live="polite">{avisoActualizacion}</p>}
 
       {estado === "cargando" && cierreSesion?.estado !== "enCurso" && (
         <p className="detalle-partido-estado" role="status">Cargando el partido…</p>

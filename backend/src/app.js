@@ -68,6 +68,18 @@ function leerDatosPartido(peticion, respuesta, siguiente) {
   });
 }
 
+function leerDatosActualizacionPartido(peticion, respuesta, siguiente) {
+  leerJson(peticion, respuesta, (error) => {
+    if (error?.status >= 400 && error.status < 500) {
+      return respuesta.status(400).json({
+        mensaje: "Envía un cuerpo JSON válido para actualizar el partido.",
+      });
+    }
+
+    return siguiente(error);
+  });
+}
+
 function validarFechaPartido(fecha) {
   if (typeof fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false;
   const [anio, mes, dia] = fecha.split("-").map(Number);
@@ -302,6 +314,63 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
           if (respuesta.headersSent) return siguiente(error);
           respuesta.set("Cache-Control", "no-store");
           return respuesta.status(500).json({ mensaje: "No se pudo consultar el detalle del partido. Inténtalo de nuevo." });
+        },
+      );
+
+      app.put(
+        "/api/v1/partidos/:idPartido",
+        (_peticion, respuesta, siguiente) => {
+          respuesta.set("Cache-Control", "no-store");
+          siguiente();
+        },
+        exigirOrigen,
+        exigirSesion,
+        exigirCsrf,
+        leerDatosActualizacionPartido,
+        async (peticion, respuesta) => {
+          const tieneCuerpo = Number(peticion.get("Content-Length") ?? 0) > 0
+            || peticion.get("Transfer-Encoding") !== undefined
+            || peticion.body !== undefined;
+          if (Object.keys(peticion.query ?? {}).length > 0 || !tieneCuerpo) {
+            return respuesta.status(400).json({ mensaje: "Envía los campos editables del partido sin parámetros adicionales." });
+          }
+
+          const { idPartido } = peticion.params;
+          if (!/^[a-f\d]{24}$/i.test(idPartido)) {
+            return respuesta.status(400).json({ mensaje: "El identificador del partido no es válido." });
+          }
+
+          const datos = validarDatosPartido(peticion.body);
+          if (!datos) {
+            return respuesta.status(400).json({ mensaje: "Revisa los datos del partido." });
+          }
+
+          try {
+            const partido = await partidos.actualizarPartidoPorIdYUsuario(
+              idPartido,
+              respuesta.locals.idUsuario,
+              datos,
+            );
+            if (!partido) {
+              return respuesta.status(404).json({ mensaje: "No se encontró el partido solicitado." });
+            }
+
+            return respuesta.status(200).json({
+              id: partido._id.toString(),
+              equipoLocal: partido.equipoLocal,
+              equipoVisitante: partido.equipoVisitante,
+              fecha: partido.fecha,
+              ...(partido.ubicacion !== undefined ? { ubicacion: partido.ubicacion } : {}),
+              ...(partido.marcador !== undefined ? {
+                marcador: {
+                  local: partido.marcador.local,
+                  visitante: partido.marcador.visitante,
+                },
+              } : {}),
+            });
+          } catch {
+            return respuesta.status(500).json({ mensaje: "No se pudo actualizar el partido. Inténtalo de nuevo." });
+          }
         },
       );
     }
