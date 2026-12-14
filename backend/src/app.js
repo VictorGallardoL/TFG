@@ -317,6 +317,58 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
         },
       );
 
+      app.delete(
+        "/api/v1/partidos/:idPartido",
+        (_peticion, respuesta, siguiente) => {
+          respuesta.set("Cache-Control", "no-store");
+          siguiente();
+        },
+        exigirOrigen,
+        exigirSesion,
+        exigirCsrf,
+        (peticion, respuesta, siguiente) => {
+          leerJson(peticion, respuesta, (error) => {
+            if (error?.status >= 400 && error.status < 500) {
+              return respuesta.status(400).json({ mensaje: "La petición de eliminación no admite un cuerpo." });
+            }
+            if (error) {
+              return respuesta.status(500).json({ mensaje: "No se pudo eliminar el partido. Inténtalo de nuevo." });
+            }
+            return siguiente();
+          });
+        },
+        async (peticion, respuesta) => {
+          const tieneCuerpo = Number(peticion.get("Content-Length") ?? 0) > 0
+            || peticion.get("Transfer-Encoding") !== undefined
+            || peticion.body !== undefined;
+          if (Object.keys(peticion.query ?? {}).length > 0 || tieneCuerpo) {
+            return respuesta.status(400).json({ mensaje: "La petición de eliminación no admite parámetros ni cuerpo." });
+          }
+
+          const { idPartido } = peticion.params;
+          if (!/^[a-f\d]{24}$/i.test(idPartido)) {
+            return respuesta.status(400).json({ mensaje: "El identificador del partido no es válido." });
+          }
+
+          try {
+            const resultado = await partidos.eliminarPartidoPorIdYUsuario(
+              idPartido,
+              respuesta.locals.idUsuario,
+            );
+            if (resultado.deletedCount === 0) {
+              return respuesta.status(404).json({ mensaje: "No se encontró el partido solicitado." });
+            }
+            if (resultado.deletedCount !== 1) {
+              throw new Error("No se pudo confirmar la eliminación del partido.");
+            }
+
+            return respuesta.status(204).end();
+          } catch {
+            return respuesta.status(500).json({ mensaje: "No se pudo eliminar el partido. Inténtalo de nuevo." });
+          }
+        },
+      );
+
       app.put(
         "/api/v1/partidos/:idPartido",
         (_peticion, respuesta, siguiente) => {

@@ -242,3 +242,26 @@ La respuesta satisfactoria es el objeto público directo descrito en HU-12: `id`
 MongoDB actualiza atómicamente un documento con una única operación filtrada por `_id` e `idUsuario` de la sesión. Utiliza `$set` y `$unset` exclusivamente sobre los campos editables y devuelve la representación pública desde la propia operación. No reemplaza el documento, cambia su esquema ni añade índices. La política es *last write wins*: no se detectan cambios concurrentes desde otras pestañas o dispositivos y no se devuelve `409` por concurrencia.
 
 Ante timeout, error de transporte o respuesta ambigua, el cliente no repite automáticamente la escritura y consulta `GET /api/v1/partidos/{idPartido}` para reconciliar el estado observado antes de permitir otro envío. Esa lectura no garantiza que una escritura anterior todavía en curso no finalice después.
+
+## Eliminación de partido (HU-14)
+
+### `DELETE /api/v1/partidos/{idPartido}`
+
+Ruta privada que elimina un partido propio. El identificador debe contener exactamente 24 caracteres hexadecimales. La identidad y el propietario proceden exclusivamente de la sesión autenticada, también para administradores. Requiere origen permitido, transporte admitido, comprobaciones existentes de `Sec-Fetch-Site` y token `X-CSRF-Token` válido ligado a la sesión vigente. No acepta cuerpo ni parámetros de consulta; se rechazan con `400 Bad Request`. No admite identificador de propietario en la petición.
+
+Todas las respuestas, incluidos los rechazos de middleware y errores, llevan `Cache-Control: no-store`. Los errores mantienen el formato `{"mensaje":"<mensaje>"}` y no exponen información interna. La respuesta satisfactoria es `204 No Content` sin cuerpo.
+
+| Estado | Resultado |
+|---|---|
+| `204 No Content` | Partido propio eliminado. No hay cuerpo de respuesta. |
+| `400 Bad Request` | Identificador inválido, cuerpo presente o parámetros de consulta no admitidos. |
+| `401 Unauthorized` | Sesión ausente, inválida, revocada o caducada. |
+| `403 Forbidden` | Origen, transporte, `Sec-Fetch-Site` o token CSRF rechazado por los middlewares existentes. |
+| `404 Not Found` | Partido inexistente o perteneciente a otra cuenta; ambos casos tienen la misma respuesta. |
+| `500 Internal Server Error` | Error interno genérico, sin detalles de persistencia. La confirmación de la escritura puede haberse perdido y el resultado ser incierto. |
+
+MongoDB elimina un único documento mediante una sola operación filtrada conjuntamente por `_id` e `idUsuario` de la sesión. No se añaden índices, campos ni colecciones, ni se eliminan datos relacionados en cascada.
+
+La interfaz presenta **Eliminar partido** en el detalle. Antes de enviar la petición muestra un diálogo con los dos equipos y advierte que la acción es permanente; cancelar no modifica datos. Solo la confirmación expresa envía `DELETE`, y la interfaz impide envíos duplicados. Tras `204`, vuelve a "Mis partidos", que consulta su listado actualizado, y anuncia la confirmación de forma accesible.
+
+Ante timeout, error de transporte o respuesta ambigua, el cliente no reenvía automáticamente `DELETE` y consulta `GET /api/v1/partidos/{idPartido}` para reconciliar el estado observado. Un `200` indica que el partido sigue disponible en el momento de la consulta, sin garantizar que la eliminación anterior haya terminado. Un `404` con sesión válida indica que el partido ya no está disponible, sin atribuir necesariamente su desaparición a esa petición. Si la consulta no puede confirmar el estado, el cliente conserva la incertidumbre. Las respuestas obsoletas de otra cuenta o partido se descartan y se ocultan los datos privados al iniciar el cierre de sesión.

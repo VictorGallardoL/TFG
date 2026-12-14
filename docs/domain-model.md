@@ -82,3 +82,7 @@ HU-13 actualiza el documento de partido existente sin modificar su esquema ni su
 La actualización se realiza en una sola operación MongoDB atómica filtrada por `_id` e `idUsuario`. `$set` aplica los valores validados y `$unset` elimina `ubicacion` o `marcador` cuando se omiten en el cuerpo o la ubicación queda vacía tras normalizarla. La representación pública actualizada se obtiene de esa operación. La omisión del marcador significa resultado desconocido; el objeto `{ "local": 0, "visitante": 0 }` representa 0-0.
 
 La política de escritura es *last write wins*. No se almacena versión ni se detectan modificaciones concurrentes desde otras pestañas o dispositivos. No se añaden campos ni índices para control de concurrencia.
+
+## Eliminación de partido (HU-14)
+
+La eliminación retira un único documento de la colección `partidos` mediante una operación MongoDB filtrada por `_id` e `idUsuario` de la sesión autenticada. El identificador del propietario no procede del cliente; la misma restricción se aplica a administradores. Un partido inexistente y uno ajeno producen el mismo `404`. La operación no introduce índices, campos ni colecciones. No hay entidades relacionadas persistidas que deban eliminarse en cascada para esta historia.
