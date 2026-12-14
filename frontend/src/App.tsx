@@ -13,6 +13,7 @@ import Perfil from "./pages/Perfil";
 import RegistroPartido from "./pages/RegistroPartido";
 import MisPartidos from "./pages/MisPartidos";
 import DetallePartido from "./pages/DetallePartido";
+import EditarPartido from "./pages/EditarPartido";
 import PanelLayout from "./components/PanelLayout";
 import RutaPrivada from "./components/RutaPrivada";
 
@@ -67,6 +68,7 @@ export default function App() {
             element={<MisPartidos />}
           />
           <Route path="partidos/:idPartido" element={<DetallePartido />} />
+          <Route path="partidos/:idPartido/editar" element={<EditarPartido />} />
           <Route path="partidos/nuevo" element={<RegistroPartido />} />
           <Route path="perfil" element={<Perfil />} />
         </Route>
