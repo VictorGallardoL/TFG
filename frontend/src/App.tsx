@@ -11,33 +11,13 @@ import Login from "./pages/Login";
 import Registro from "./pages/Registro";
 import Perfil from "./pages/Perfil";
 import RegistroPartido from "./pages/RegistroPartido";
+import PanelPrincipal from "./pages/PanelPrincipal";
 import MisPartidos from "./pages/MisPartidos";
 import DetallePartido from "./pages/DetallePartido";
 import EditarPartido from "./pages/EditarPartido";
 import PanelLayout from "./components/PanelLayout";
 import RutaPrivada from "./components/RutaPrivada";
 
-function PaginaProvisional({
-  titulo,
-  descripcion,
-}: {
-  titulo: string;
-  descripcion: string;
-}) {
-  return (
-    <section className="panel-pagina">
-      <h1>{titulo}</h1>
-      <p>{descripcion}</p>
-      <div className="panel-tarjeta">
-        <h2>Sección en desarrollo</h2>
-        <p>
-          Esta funcionalidad se incorporará en los próximos
-          sprints.
-        </p>
-      </div>
-    </section>
-  );
-}
 export default function App() {
   return (
     <BrowserRouter>
@@ -56,12 +36,7 @@ export default function App() {
         >
           <Route
             index
-            element={
-              <PaginaProvisional
-                titulo="Panel principal"
-                descripcion="Bienvenido a BMVISION."
-              />
-            }
+            element={<PanelPrincipal />}
           />
           <Route
             path="partidos"
