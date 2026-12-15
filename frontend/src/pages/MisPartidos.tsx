@@ -148,6 +148,8 @@ export default function MisPartidos() {
   const [partidos, setPartidos] = useState<Partido[]>([]);
   const [estado, setEstado] = useState<Estado>("cargando");
   const [busqueda, setBusqueda] = useState("");
+  const [fechaDesde, setFechaDesde] = useState("");
+  const [fechaHasta, setFechaHasta] = useState("");
   const [reintento, setReintento] = useState(0);
   const [mensaje, setMensaje] = useState(mensajeError);
   const [cuentaConfirmada, setCuentaConfirmada] = useState<string | null>(null);
@@ -178,6 +180,8 @@ export default function MisPartidos() {
       cuentaDatos.current = null;
       cuentaBusqueda.current = null;
       setBusqueda("");
+      setFechaDesde("");
+      setFechaHasta("");
       setCuentaConfirmada(null);
       setPartidos([]);
       setEstado("oculto");
@@ -212,6 +216,8 @@ export default function MisPartidos() {
       if (cuentaBusqueda.current !== identidadConfirmada) {
         cuentaBusqueda.current = identidadConfirmada;
         setBusqueda("");
+        setFechaDesde("");
+        setFechaHasta("");
       }
       cancelarActual.current = solicitar(async (signal) => {
         const respuesta = await fetch("/api/v1/partidos", {
@@ -298,6 +304,8 @@ export default function MisPartidos() {
       if (cuentaBusqueda.current !== identidadConfirmada) {
         cuentaBusqueda.current = identidadConfirmada;
         setBusqueda("");
+        setFechaDesde("");
+        setFechaHasta("");
       }
       cuentaDatos.current = resultado.valor.id;
       setCuentaConfirmada(resultado.valor.id);
@@ -333,10 +341,15 @@ export default function MisPartidos() {
   const datosVisibles = estado !== "oculto" && cierreSesion?.estado !== "enCurso"
     && cuentaConfirmada === obtenerIdSesionActual();
   const consultaNormalizada = normalizarBusqueda(busqueda);
+  const intervaloInvalido = Boolean(fechaDesde && fechaHasta && fechaDesde > fechaHasta);
+  const filtrosActivos = Boolean(consultaNormalizada || fechaDesde || fechaHasta);
   const partidosFiltrados = estado === "cargado"
-    ? partidos.filter((partido) => !consultaNormalizada
+    ? partidos.filter((partido) => !intervaloInvalido
+      && (!consultaNormalizada
       || normalizarBusqueda(partido.equipoLocal).includes(consultaNormalizada)
       || normalizarBusqueda(partido.equipoVisitante).includes(consultaNormalizada))
+      && (!fechaDesde || partido.fecha >= fechaDesde)
+      && (!fechaHasta || partido.fecha <= fechaHasta))
     : [];
 
   return (
@@ -345,11 +358,6 @@ export default function MisPartidos() {
         <div>
           <h1>Mis partidos</h1>
           <p>Consulta los partidos que has registrado.</p>
-          {datosVisibles && (estado === "cargado" || estado === "vacio") && (
-            <p className="mis-partidos-conteo" aria-live="polite">
-              {partidos.length} {partidos.length === 1 ? "partido registrado" : "partidos registrados"}
-            </p>
-          )}
         </div>
         <Link className="partidos-boton partidos-boton-principal" to="/app/partidos/nuevo">
           <Plus size={18} aria-hidden="true" />
@@ -391,7 +399,8 @@ export default function MisPartidos() {
           </div>
         )}
         {datosVisibles && estado === "cargado" && (
-          <div className="mis-partidos-filtros">
+          <div className={`mis-partidos-filtros${fechaDesde || fechaHasta ? " con-fechas" : ""}`}>
+            <div className="mis-partidos-filtro-busqueda">
             <label className="mis-partidos-busqueda-etiqueta" htmlFor="buscar-partido-equipo">
               Buscar partidos por equipo
             </label>
@@ -416,20 +425,62 @@ export default function MisPartidos() {
                 </button>
               )}
             </div>
-            <p className="mis-partidos-resultados" aria-live="polite" aria-atomic="true">
-              {partidosFiltrados.length} {partidosFiltrados.length === 1 ? "resultado encontrado" : "resultados encontrados"}
-            </p>
+            </div>
+            <div className="mis-partidos-filtros-fecha">
+              <label htmlFor="fecha-desde-partidos">Desde</label>
+              <input id="fecha-desde-partidos" type="date" value={fechaDesde} aria-invalid={intervaloInvalido} aria-describedby={intervaloInvalido ? "error-intervalo-fechas" : undefined} onChange={(evento) => setFechaDesde(evento.target.value)} />
+              <label htmlFor="fecha-hasta-partidos">Hasta</label>
+              <input id="fecha-hasta-partidos" type="date" value={fechaHasta} aria-invalid={intervaloInvalido} aria-describedby={intervaloInvalido ? "error-intervalo-fechas" : undefined} onChange={(evento) => setFechaHasta(evento.target.value)} />
+              <button
+                type="button"
+                className={`mis-partidos-filtros-limpiar-fechas${fechaDesde || fechaHasta ? " visible" : ""}`}
+                disabled={!fechaDesde && !fechaHasta}
+                onClick={() => { setFechaDesde(""); setFechaHasta(""); }}
+              >
+                Limpiar fechas
+              </button>
+            </div>
+            {intervaloInvalido && (
+              <p id="error-intervalo-fechas" className="mis-partidos-error-intervalo" role="alert">La fecha inicial no puede ser posterior a la fecha final.</p>
+            )}
           </div>
         )}
-        {datosVisibles && estado === "cargado" && consultaNormalizada && partidosFiltrados.length === 0 && (
+        {datosVisibles && estado === "cargado" && (
+          <div className="mis-partidos-resumen-filtros">
+            {!intervaloInvalido && (
+              <p className="mis-partidos-resultados" aria-live="polite" aria-atomic="true">
+                {filtrosActivos
+                  ? `Mostrando ${partidosFiltrados.length} de ${partidos.length} ${partidos.length === 1 ? "partido" : "partidos"}`
+                  : `${partidos.length} ${partidos.length === 1 ? "partido registrado" : "partidos registrados"}`}
+              </p>
+            )}
+            {filtrosActivos && (
+              <button
+                type="button"
+                className="mis-partidos-filtros-restablecer"
+                onClick={() => { setBusqueda(""); setFechaDesde(""); setFechaHasta(""); }}
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+        )}
+        {datosVisibles && estado === "cargado" && !intervaloInvalido && filtrosActivos && partidosFiltrados.length === 0 && (
           <div className="mis-partidos-sin-coincidencias" role="status">
-            <p>No hay partidos que coincidan con tu búsqueda.</p>
-            <button type="button" className="partidos-boton partidos-boton-secundario" onClick={() => setBusqueda("")}>
-              Limpiar búsqueda
+            <p>No hay partidos que coincidan con los filtros seleccionados.</p>
+            <button
+              type="button"
+              className="partidos-boton partidos-boton-secundario"
+              onClick={() => {
+                if (!fechaDesde && !fechaHasta) setBusqueda("");
+                else { setBusqueda(""); setFechaDesde(""); setFechaHasta(""); }
+              }}
+            >
+              {fechaDesde || fechaHasta ? "Limpiar filtros" : "Limpiar búsqueda"}
             </button>
           </div>
         )}
-        {datosVisibles && estado === "cargado" && partidosFiltrados.length > 0 && (
+        {datosVisibles && estado === "cargado" && !intervaloInvalido && partidosFiltrados.length > 0 && (
           <ul className="mis-partidos-lista" aria-label="Partidos registrados">
             {partidosFiltrados.map((partido) => (
               <li key={partido.id}>

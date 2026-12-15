@@ -63,32 +63,38 @@
   }
 }
 
-.mis-partidos-conteo {
-  margin-top: 8px !important;
-  color: #475569 !important;
-  font-size: 14px;
-  font-weight: 600;
-}
-
 .mis-partidos-filtros {
   display: grid;
-  grid-template-columns: minmax(0, 620px) auto;
-  align-items: end;
-  gap: 0 24px;
-  width: min(100%, 1100px);
-  margin-bottom: 24px;
+  grid-template-columns: minmax(280px, 1.4fr) repeat(2, minmax(190px, 1fr));
+  align-items: start;
+  gap: 8px 18px;
+  position: relative;
+  width: 100%;
+  margin-bottom: 0;
+  padding: 16px 18px;
+  border: 1px solid #d6e0e8;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.mis-partidos-filtros.con-fechas {
+  padding-bottom: 54px;
 }
 
 .mis-partidos-busqueda-etiqueta {
-  grid-column: 1;
+  display: block;
   margin-bottom: 7px;
   color: #33475b;
   font-size: 14px;
   font-weight: 700;
 }
 
-.mis-partidos-busqueda-campo {
+.mis-partidos-filtro-busqueda {
   grid-column: 1;
+  min-width: 0;
+}
+
+.mis-partidos-busqueda-campo {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -155,13 +161,111 @@
 }
 
 .mis-partidos-resultados {
-  grid-column: 2;
-  grid-row: 2;
-  margin: 0 0 14px;
+  margin: 0;
   color: #475569;
   font-size: 14px;
   font-weight: 650;
   white-space: nowrap;
+}
+
+.mis-partidos-filtros-fecha {
+  display: grid;
+  grid-column: 2 / 4;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto;
+  align-items: start;
+  gap: 7px 16px;
+  min-width: 0;
+}
+
+.mis-partidos-filtros-fecha label {
+  color: #33475b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.mis-partidos-filtros-fecha label:nth-of-type(1) {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.mis-partidos-filtros-fecha label:nth-of-type(2) {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.mis-partidos-filtros-fecha input:nth-of-type(1) {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.mis-partidos-filtros-fecha input:nth-of-type(2) {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.mis-partidos-filtros-fecha input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid #cbd6df;
+  border-radius: 9px;
+  background: #fff;
+  color: #182638;
+  font: inherit;
+}
+
+.mis-partidos-filtros-limpiar-fechas {
+  visibility: hidden;
+}
+
+.mis-partidos-filtros-limpiar-fechas.visible {
+  visibility: visible;
+}
+
+.mis-partidos-filtros-fecha input:focus-visible,
+.mis-partidos-filtros-limpiar-fechas:focus-visible,
+.mis-partidos-filtros-restablecer:focus-visible {
+  outline: 3px solid #116db4;
+  outline-offset: 2px;
+}
+
+.mis-partidos-filtros-limpiar-fechas,
+.mis-partidos-filtros-restablecer {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #edf4f8;
+  color: #123e5d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mis-partidos-filtros-limpiar-fechas {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+}
+
+.mis-partidos-resumen-filtros {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  margin: 8px 0 10px;
+}
+
+.mis-partidos-error-intervalo {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  color: #a32121;
+  font-size: 14px;
+  font-weight: 650;
 }
 
 .mis-partidos-sin-coincidencias {
@@ -203,6 +307,7 @@
 .mis-partidos-lista {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
   gap: 18px;
   margin: 0;
   padding: 0;
@@ -210,12 +315,16 @@
 }
 
 .mis-partidos-lista > li {
+  display: flex;
   min-width: 0;
 }
 
 .mis-partidos-tarjeta {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
   min-width: 0;
-  display: block;
   margin-top: 0;
   padding: clamp(18px, 2vw, 24px);
   border-radius: 14px;
@@ -329,6 +438,7 @@
 
 .mis-partidos-pie-tarjeta {
   min-height: 38px;
+  margin-top: auto;
   padding-top: 13px;
   border-top: 1px solid #e8edf2;
 }
@@ -375,17 +485,60 @@
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 1100px) {
   .mis-partidos-filtros {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    margin-bottom: 20px;
+    gap: 10px;
   }
 
-  .mis-partidos-resultados {
+  .mis-partidos-filtros-fecha {
     grid-column: 1;
-    grid-row: auto;
-    margin: 9px 0 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .mis-partidos-filtros {
+    gap: 9px;
+    padding: 14px;
+  }
+
+  .mis-partidos-filtros-fecha {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(4, auto);
+    gap: 6px;
+  }
+
+  .mis-partidos-filtros-fecha label:nth-of-type(1) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .mis-partidos-filtros-fecha input:nth-of-type(1) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .mis-partidos-filtros-fecha label:nth-of-type(2) {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .mis-partidos-filtros-fecha input:nth-of-type(2) {
+    grid-column: 1;
+    grid-row: 4;
+  }
+
+  .mis-partidos-filtros.con-fechas {
+    padding-bottom: 50px;
+  }
+
+  .mis-partidos-filtros-limpiar-fechas {
+    right: 14px;
+    bottom: 10px;
+  }
+
+  .mis-partidos-resumen-filtros {
+    margin: 6px 0 8px;
   }
 
   .mis-partidos-sin-coincidencias {
