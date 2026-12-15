@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { CalendarDays, MapPin, Plus, Shield } from "lucide-react";
+import { CalendarDays, MapPin, Plus, Search, Shield, X } from "lucide-react";
 import {
   CierreSesionContexto,
   guardarIdSesionActual,
@@ -97,6 +97,10 @@ function formatearFecha(fecha: string) {
     .format(new Date(Date.UTC(anio, mes - 1, dia)));
 }
 
+function normalizarBusqueda(texto: string) {
+  return texto.trim().normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-ES");
+}
+
 function solicitar<T>(
   trabajo: (signal: AbortSignal) => Promise<T>,
   alTerminar: (resultado: ResultadoSolicitud<T>) => void,
@@ -143,6 +147,7 @@ export default function MisPartidos() {
   const cierreSesion = useContext(CierreSesionContexto);
   const [partidos, setPartidos] = useState<Partido[]>([]);
   const [estado, setEstado] = useState<Estado>("cargando");
+  const [busqueda, setBusqueda] = useState("");
   const [reintento, setReintento] = useState(0);
   const [mensaje, setMensaje] = useState(mensajeError);
   const [cuentaConfirmada, setCuentaConfirmada] = useState<string | null>(null);
@@ -152,6 +157,7 @@ export default function MisPartidos() {
   const confirmarCuentaEnReintento = useRef(false);
   const cierreActual = useRef(cierreSesion);
   const cuentaDatos = useRef<string | null>(null);
+  const cuentaBusqueda = useRef<string | null>(null);
   const estadoNavegacion = location.state as { partidoEliminado?: boolean; confirmacionEliminacion?: string; avisoPartidoNoDisponible?: boolean; cuentaId?: string } | null;
   const mismoUsuarioNavegacion = Boolean(estadoNavegacion && estadoNavegacion.cuentaId === obtenerIdSesionActual());
   const avisoEliminacion = mismoUsuarioNavegacion && estadoNavegacion?.partidoEliminado && typeof estadoNavegacion.confirmacionEliminacion === "string"
@@ -170,6 +176,8 @@ export default function MisPartidos() {
       cancelarActual.current?.();
       cancelarActual.current = null;
       cuentaDatos.current = null;
+      cuentaBusqueda.current = null;
+      setBusqueda("");
       setCuentaConfirmada(null);
       setPartidos([]);
       setEstado("oculto");
@@ -201,6 +209,10 @@ export default function MisPartidos() {
 
     const iniciarListado = () => {
       if (idSolicitud !== secuencia.current || cierreActual.current?.estado === "enCurso") return;
+      if (cuentaBusqueda.current !== identidadConfirmada) {
+        cuentaBusqueda.current = identidadConfirmada;
+        setBusqueda("");
+      }
       cancelarActual.current = solicitar(async (signal) => {
         const respuesta = await fetch("/api/v1/partidos", {
           credentials: "same-origin",
@@ -283,6 +295,10 @@ export default function MisPartidos() {
       }
       guardarIdSesionActual(resultado.valor.id);
       identidadConfirmada = resultado.valor.id;
+      if (cuentaBusqueda.current !== identidadConfirmada) {
+        cuentaBusqueda.current = identidadConfirmada;
+        setBusqueda("");
+      }
       cuentaDatos.current = resultado.valor.id;
       setCuentaConfirmada(resultado.valor.id);
       confirmarCuentaEnReintento.current = false;
@@ -316,6 +332,12 @@ export default function MisPartidos() {
 
   const datosVisibles = estado !== "oculto" && cierreSesion?.estado !== "enCurso"
     && cuentaConfirmada === obtenerIdSesionActual();
+  const consultaNormalizada = normalizarBusqueda(busqueda);
+  const partidosFiltrados = estado === "cargado"
+    ? partidos.filter((partido) => !consultaNormalizada
+      || normalizarBusqueda(partido.equipoLocal).includes(consultaNormalizada)
+      || normalizarBusqueda(partido.equipoVisitante).includes(consultaNormalizada))
+    : [];
 
   return (
     <section className="panel-pagina partidos-pagina">
@@ -369,8 +391,47 @@ export default function MisPartidos() {
           </div>
         )}
         {datosVisibles && estado === "cargado" && (
+          <div className="mis-partidos-filtros">
+            <label className="mis-partidos-busqueda-etiqueta" htmlFor="buscar-partido-equipo">
+              Buscar partidos por equipo
+            </label>
+            <div className="mis-partidos-busqueda-campo">
+              <Search size={19} aria-hidden="true" />
+              <input
+                id="buscar-partido-equipo"
+                type="search"
+                value={busqueda}
+                onChange={(evento) => setBusqueda(evento.target.value)}
+                placeholder="Buscar por equipo..."
+                autoComplete="off"
+              />
+              {busqueda && (
+                <button
+                  type="button"
+                  className="mis-partidos-busqueda-limpiar"
+                  onClick={() => setBusqueda("")}
+                  aria-label="Limpiar búsqueda"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <p className="mis-partidos-resultados" aria-live="polite" aria-atomic="true">
+              {partidosFiltrados.length} {partidosFiltrados.length === 1 ? "resultado encontrado" : "resultados encontrados"}
+            </p>
+          </div>
+        )}
+        {datosVisibles && estado === "cargado" && consultaNormalizada && partidosFiltrados.length === 0 && (
+          <div className="mis-partidos-sin-coincidencias" role="status">
+            <p>No hay partidos que coincidan con tu búsqueda.</p>
+            <button type="button" className="partidos-boton partidos-boton-secundario" onClick={() => setBusqueda("")}>
+              Limpiar búsqueda
+            </button>
+          </div>
+        )}
+        {datosVisibles && estado === "cargado" && partidosFiltrados.length > 0 && (
           <ul className="mis-partidos-lista" aria-label="Partidos registrados">
-            {partidos.map((partido) => (
+            {partidosFiltrados.map((partido) => (
               <li key={partido.id}>
                 <Link
                   className="panel-tarjeta mis-partidos-tarjeta mis-partidos-enlace"
