@@ -26,6 +26,22 @@ El estado `409` permite distinguir si existe una cuenta con ese correo aunque el
 
 `/api/v1/usuarios` y `/api/v1/usuarios/{idUsuario}` se reservan para administradores y quedan fuera del alcance de la HU-03.
 
+## Listado de usuarios (HU-17)
+
+### `GET /api/v1/usuarios`
+
+Lectura del mismo origen, exclusiva del rol `ADMIN`. La API comprueba la cookie de sesión con el middleware vigente de HU-22 y verifica el rol actual de la cuenta en MongoDB antes de consultar el listado. Se aplican los controles de origen y transporte de las lecturas autenticadas. La petición no admite cuerpo ni parámetros de consulta y no requiere token CSRF.
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | `{"usuarios":[{"id":"<idUsuario>","nombre":"<nombre>","correo":"<correo>","rol":"ADMIN"}]}`. Si la consulta devuelve cero documentos, `{"usuarios":[]}`. |
+| `400 Bad Request` | Una petición autorizada incluye cuerpo o parámetros de consulta. |
+| `401 Unauthorized` | La sesión está ausente, inválida, caducada o revocada, o se rechazan los controles de origen o transporte de lectura. |
+| `403 Forbidden` | La sesión es válida y el rol vigente carece de acceso administrativo. |
+| `500 Internal Server Error` | La consulta falla y la respuesta contiene un mensaje genérico. |
+
+Todas las respuestas llevan `Cache-Control: no-store`. Los errores usan `{"mensaje":"<mensaje>"}`. La consulta incluye las cuentas `ADMIN` y `USER` en orden ascendente de correo. La proyección de MongoDB y la serialización limitan cada fila a los cuatro campos del contrato. `id` es el identificador público de la cuenta, obtenido al serializar `_id` como cadena. El alcance del listado de usuarios es independiente de las reglas de propiedad de partidos.
+
 ## Inicio de sesión y consulta de sesión (HU-04)
 
 Ambas rutas se consumen desde el mismo origen que el frontend y responden con `Cache-Control: no-store`. En HTTPS, la API verifica que el transporte público sea seguro. `POST` exige una cabecera `Origin` igual a `AUTH_ORIGEN`. `GET` comprueba esa igualdad si la cabecera está presente, ya que el navegador puede omitirla. Se rechazan las solicitudes marcadas como `same-site` o `cross-site` en `Sec-Fetch-Site`.

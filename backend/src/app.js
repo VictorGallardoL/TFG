@@ -196,6 +196,38 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
     app.use("/api/v1/auth", crearRutasAutenticacion(autenticacion, leerJson));
 
     app.get(
+      "/api/v1/usuarios",
+      (_peticion, respuesta, siguiente) => {
+        respuesta.set("Cache-Control", "no-store");
+        siguiente();
+      },
+      crearMiddlewareSesion(autenticacion),
+      async (peticion, respuesta) => {
+        if (respuesta.locals.usuario.rol !== "ADMIN") {
+          return respuesta.status(403).json({ mensaje: "No tienes permiso para consultar el listado de usuarios." });
+        }
+
+        const tieneCuerpo = Number(peticion.get("Content-Length") ?? 0) > 0
+          || peticion.get("Transfer-Encoding") !== undefined
+          || peticion.body !== undefined;
+        if (Object.keys(peticion.query ?? {}).length > 0 || tieneCuerpo) {
+          return respuesta.status(400).json({ mensaje: "La consulta no admite parámetros ni cuerpo." });
+        }
+
+        const documentos = await autenticacion.usuarios.listarUsuarios();
+        return respuesta.status(200).json({
+          usuarios: documentos.map(({ _id, nombre, correo, rol }) => ({
+            id: _id.toString(), nombre, correo, rol,
+          })),
+        });
+      },
+      (error, _peticion, respuesta, siguiente) => {
+        if (respuesta.headersSent) return siguiente(error);
+        return respuesta.status(500).json({ mensaje: "No se pudo consultar el listado de usuarios. Inténtalo de nuevo." });
+      },
+    );
+
+    app.get(
       "/api/v1/perfil",
       (peticion, respuesta, siguiente) => {
         respuesta.set("Cache-Control", "no-store");

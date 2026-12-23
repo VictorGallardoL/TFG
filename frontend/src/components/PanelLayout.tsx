@@ -7,6 +7,7 @@ import {
   LogOut,
   CalendarDays,
   UserRound,
+  UsersRound,
   Menu,
   X,
 } from "lucide-react";
@@ -31,6 +32,12 @@ const enlaces = [
     texto: "Mi perfil",
     icono: UserRound,
   },
+  {
+    ruta: "/app/usuarios",
+    texto: "Usuarios",
+    icono: UsersRound,
+    soloAdmin: true,
+  },
 ];
 
 export default function PanelLayout() {
@@ -40,6 +47,7 @@ export default function PanelLayout() {
     throw new Error("El panel requiere el contexto de la ruta privada.");
   }
   const cerrandoSesion = cierreSesion.estado === "enCurso";
+  const enlacesVisibles = enlaces.filter(({ soloAdmin }) => !soloAdmin || cierreSesion.identidad.rol === "ADMIN");
 
   const cerrarMenu = () => setMenuAbierto(false);
 
@@ -79,7 +87,7 @@ export default function PanelLayout() {
           className="panel-navegacion"
           aria-label="Secciones de la plataforma"
         >
-          {enlaces.map(({ ruta, texto, icono: Icono }) => (
+          {enlacesVisibles.map(({ ruta, texto, icono: Icono }) => (
             <NavLink
               key={ruta}
               to={ruta}

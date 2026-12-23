@@ -1,0 +1,159 @@
+.gestion-usuarios {
+  max-width: 1120px;
+}
+
+.gestion-usuarios-encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 24px;
+}
+
+.gestion-usuarios .gestion-usuarios-encabezado h1 {
+  margin: 0;
+}
+
+.gestion-usuarios-encabezado > div:empty {
+  position: absolute;
+}
+
+.gestion-usuarios-contador {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #d5e0eb;
+  border-radius: 9px;
+  background: #fff;
+  color: #475569;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.gestion-usuarios-contador strong {
+  color: #182638;
+  font-variant-numeric: tabular-nums;
+}
+
+.gestion-usuarios .gestion-usuarios-tabla-contenedor,
+.gestion-usuarios .gestion-usuarios-mensaje {
+  margin-top: 0;
+}
+
+.gestion-usuarios .gestion-usuarios-tabla-contenedor {
+  overflow: hidden;
+  padding: 0;
+}
+
+.gestion-usuarios-tabla {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.gestion-usuarios-tabla th,
+.gestion-usuarios-tabla td {
+  padding: 16px 20px;
+  overflow-wrap: anywhere;
+}
+
+.gestion-usuarios-tabla thead {
+  background: #f1f5f9;
+  color: #33475b;
+  font-size: 14px;
+}
+
+.gestion-usuarios-tabla thead th:first-child {
+  width: 36%;
+}
+
+.gestion-usuarios-tabla thead th:last-child {
+  width: 116px;
+}
+
+.gestion-usuarios-tabla tbody tr {
+  border-top: 1px solid #e5ebef;
+}
+
+.gestion-usuarios-tabla tbody th {
+  font-weight: 650;
+}
+
+.gestion-usuarios-tabla tbody td {
+  color: #475569;
+}
+
+.gestion-usuarios-rol {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.gestion-usuarios-rol-admin {
+  background: #dceefe;
+  color: #154e7e;
+}
+
+.gestion-usuarios-rol-user {
+  background: #eef2f6;
+  color: #3c5166;
+}
+
+.gestion-usuarios .gestion-usuarios-mensaje {
+  padding: clamp(18px, 3vw, 28px);
+}
+
+.gestion-usuarios .gestion-usuarios-error {
+  border-color: #f4c7c7;
+  background: #fff4f4;
+}
+
+.gestion-usuarios .gestion-usuarios-error p {
+  color: #8d2929;
+}
+
+.gestion-usuarios-error button {
+  margin-top: 14px;
+  cursor: pointer;
+}
+
+.gestion-usuarios-error button:focus-visible {
+  outline: 2px solid #176cab;
+  outline-offset: 3px;
+}
+
+.gestion-usuarios-vacio {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-block: 36px;
+  text-align: center;
+}
+
+.gestion-usuarios-vacio svg {
+  color: #116db4;
+}
+
+@media (max-width: 560px) {
+  .gestion-usuarios-encabezado {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-bottom: 18px;
+  }
+
+  .gestion-usuarios-tabla {
+    font-size: 14px;
+  }
+
+  .gestion-usuarios-tabla th,
+  .gestion-usuarios-tabla td {
+    padding: 12px 9px;
+  }
+
+  .gestion-usuarios-tabla thead th:last-child {
+    width: 76px;
+  }
+}
