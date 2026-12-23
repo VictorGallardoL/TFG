@@ -1,7 +1,8 @@
-import { useContext, useEffect, useState, type ContextType } from "react";
-import { UsersRound } from "lucide-react";
+import { useContext, useEffect, useRef, useState, type ContextType } from "react";
+import { Search, UsersRound, X } from "lucide-react";
 import { Link, Navigate } from "react-router";
 import { CierreSesionContexto, obtenerIdSesionActual, plazoAutenticacion } from "../autenticacion";
+import { normalizarBusqueda } from "../busqueda";
 import { esUsuarioPublico, type UsuarioPublico } from "../usuarios";
 import "../GestionUsuarios.css";
 
@@ -33,6 +34,8 @@ function ListadoUsuarios({ sesion }: { sesion: SesionPrivada }) {
   } = sesion;
   const [consulta, setConsulta] = useState<EstadoConsulta>({ tipo: "cargando" });
   const [intento, setIntento] = useState(0);
+  const [busqueda, setBusqueda] = useState("");
+  const campoBusqueda = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (estadoCierre === "enCurso") return;
@@ -44,6 +47,7 @@ function ListadoUsuarios({ sesion }: { sesion: SesionPrivada }) {
     ]);
     const retirarPreparador = registrarPreparadorCierreSesion(() => {
       controlador.abort();
+      setBusqueda("");
       setConsulta({ tipo: "cargando" });
     });
 
@@ -103,8 +107,18 @@ function ListadoUsuarios({ sesion }: { sesion: SesionPrivada }) {
     setIntento((anterior) => anterior + 1);
   }
 
+  function limpiarBusqueda() {
+    setBusqueda("");
+    campoBusqueda.current?.focus();
+  }
+
   const cerrandoSesion = estadoCierre === "enCurso";
   const usuarios = !cerrandoSesion && consulta.tipo === "listado" ? consulta.usuarios : null;
+  const termino = normalizarBusqueda(busqueda);
+  const coincidencias = termino
+    ? usuarios?.filter(({ nombre, correo }) =>
+      normalizarBusqueda(nombre).includes(termino) || normalizarBusqueda(correo).includes(termino))
+    : usuarios;
 
   return (
     <section className="panel-pagina gestion-usuarios" aria-labelledby="gestion-usuarios-titulo">
@@ -113,8 +127,11 @@ function ListadoUsuarios({ sesion }: { sesion: SesionPrivada }) {
         <div role="status">
           {usuarios && (
             <p className="gestion-usuarios-contador">
-              <strong>{usuarios.length}</strong>{" "}
-              {usuarios.length === 1 ? "usuario registrado" : "usuarios registrados"}
+              {termino ? (
+                <>Mostrando <strong>{coincidencias?.length}</strong> de {usuarios.length} {usuarios.length === 1 ? "usuario" : "usuarios"}</>
+              ) : (
+                <><strong>{usuarios.length}</strong> {usuarios.length === 1 ? "usuario registrado" : "usuarios registrados"}</>
+              )}
             </p>
           )}
         </div>
@@ -143,6 +160,36 @@ function ListadoUsuarios({ sesion }: { sesion: SesionPrivada }) {
       )}
 
       {usuarios && usuarios.length > 0 && (
+        <div className="gestion-usuarios-busqueda">
+          <label htmlFor="buscar-usuarios">Buscar usuarios por nombre o correo</label>
+          <div className="gestion-usuarios-busqueda-campo">
+            <Search size={19} aria-hidden="true" />
+            <input
+              ref={campoBusqueda}
+              id="buscar-usuarios"
+              type="search"
+              value={busqueda}
+              onChange={(evento) => setBusqueda(evento.target.value)}
+              placeholder="Buscar por nombre o correo..."
+              autoComplete="off"
+            />
+            {busqueda && (
+              <button type="button" aria-label="Limpiar búsqueda" onClick={limpiarBusqueda}>
+                <X size={18} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {usuarios && usuarios.length > 0 && coincidencias?.length === 0 && (
+        <div className="panel-tarjeta gestion-usuarios-mensaje gestion-usuarios-vacio">
+          <Search size={28} aria-hidden="true" />
+          <p>No se encontraron usuarios que coincidan con la búsqueda.</p>
+        </div>
+      )}
+
+      {coincidencias && coincidencias.length > 0 && (
         <div className="panel-tarjeta gestion-usuarios-tabla-contenedor">
           <table className="gestion-usuarios-tabla" aria-labelledby="gestion-usuarios-titulo">
             <thead>
@@ -153,7 +200,7 @@ function ListadoUsuarios({ sesion }: { sesion: SesionPrivada }) {
               </tr>
             </thead>
             <tbody>
-              {usuarios.map(({ id, nombre, correo, rol }) => (
+              {coincidencias.map(({ id, nombre, correo, rol }) => (
                 <tr key={id}>
                   <th scope="row">
                     <Link className="gestion-usuarios-enlace" to={`/app/usuarios/${encodeURIComponent(id)}`}>
