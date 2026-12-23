@@ -179,6 +179,75 @@ function errorPerfil(respuesta, estado, codigo, mensaje, cabeceras = {}) {
   return respuesta.set(cabeceras).status(estado).json({ codigo, mensaje });
 }
 
+function tieneDatosEnLectura(peticion) {
+  return Object.keys(peticion.query ?? {}).length > 0
+    || Number(peticion.get("Content-Length") ?? 0) > 0
+    || peticion.get("Transfer-Encoding") !== undefined
+    || peticion.body !== undefined;
+}
+
+function serializarUsuarioPublico({ _id, nombre, correo, rol }) {
+  return { id: _id.toString(), nombre, correo, rol };
+}
+
+function crearRutasUsuarios(autenticacion) {
+  const rutas = express.Router();
+  const consultaListado = (peticion) => peticion.path === "/";
+  const mensajeDetalleError = "No se pudo consultar el detalle del usuario. Inténtalo de nuevo.";
+
+  // Comprueba la sesión y el rol antes de que Express decodifique el identificador.
+  rutas.get(["/", /^\/[^/]+\/?$/],
+    (_peticion, respuesta, siguiente) => {
+      respuesta.set("Cache-Control", "no-store");
+      siguiente();
+    },
+    crearMiddlewareSesion(autenticacion),
+    (peticion, respuesta, siguiente) => {
+      if (respuesta.locals.usuario.rol !== "ADMIN") {
+        const mensaje = consultaListado(peticion)
+          ? "No tienes permiso para consultar el listado de usuarios."
+          : "No tienes permiso para consultar el detalle del usuario.";
+        return respuesta.status(403).json({ mensaje });
+      }
+      if (tieneDatosEnLectura(peticion)) {
+        return respuesta.status(400).json({ mensaje: "La consulta no admite parámetros ni cuerpo." });
+      }
+      return siguiente();
+    },
+  );
+
+  rutas.get("/", async (_peticion, respuesta) => {
+    const documentos = await autenticacion.usuarios.listarUsuarios();
+    return respuesta.status(200).json({ usuarios: documentos.map(serializarUsuarioPublico) });
+  });
+
+  rutas.get("/:idUsuario", async (peticion, respuesta) => {
+    const { idUsuario } = peticion.params;
+    if (idUsuario.length !== 24 || !/^[a-f0-9]+$/i.test(idUsuario)) {
+      return respuesta.status(400).json({ mensaje: "El identificador del usuario no es válido." });
+    }
+
+    const usuario = await autenticacion.usuarios.buscarUsuarioPublicoPorId(idUsuario);
+    if (!usuario) {
+      return respuesta.status(404).json({ mensaje: "No se encontró el usuario solicitado." });
+    }
+    return respuesta.status(200).json(serializarUsuarioPublico(usuario));
+  });
+
+  rutas.use((error, peticion, respuesta, siguiente) => {
+    if (respuesta.headersSent) return siguiente(error);
+    if (error instanceof URIError && error.status === 400) {
+      return respuesta.status(400).json({ mensaje: "El identificador del usuario no es válido." });
+    }
+    const mensaje = consultaListado(peticion)
+      ? "No se pudo consultar el listado de usuarios. Inténtalo de nuevo."
+      : mensajeDetalleError;
+    return respuesta.status(500).json({ mensaje });
+  });
+
+  return rutas;
+}
+
 export function crearApp({ crearUsuario, autenticacion, partidos }) {
   const app = express();
   app.disable("x-powered-by");
@@ -195,37 +264,7 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
     }
     app.use("/api/v1/auth", crearRutasAutenticacion(autenticacion, leerJson));
 
-    app.get(
-      "/api/v1/usuarios",
-      (_peticion, respuesta, siguiente) => {
-        respuesta.set("Cache-Control", "no-store");
-        siguiente();
-      },
-      crearMiddlewareSesion(autenticacion),
-      async (peticion, respuesta) => {
-        if (respuesta.locals.usuario.rol !== "ADMIN") {
-          return respuesta.status(403).json({ mensaje: "No tienes permiso para consultar el listado de usuarios." });
-        }
-
-        const tieneCuerpo = Number(peticion.get("Content-Length") ?? 0) > 0
-          || peticion.get("Transfer-Encoding") !== undefined
-          || peticion.body !== undefined;
-        if (Object.keys(peticion.query ?? {}).length > 0 || tieneCuerpo) {
-          return respuesta.status(400).json({ mensaje: "La consulta no admite parámetros ni cuerpo." });
-        }
-
-        const documentos = await autenticacion.usuarios.listarUsuarios();
-        return respuesta.status(200).json({
-          usuarios: documentos.map(({ _id, nombre, correo, rol }) => ({
-            id: _id.toString(), nombre, correo, rol,
-          })),
-        });
-      },
-      (error, _peticion, respuesta, siguiente) => {
-        if (respuesta.headersSent) return siguiente(error);
-        return respuesta.status(500).json({ mensaje: "No se pudo consultar el listado de usuarios. Inténtalo de nuevo." });
-      },
-    );
+    app.use("/api/v1/usuarios", crearRutasUsuarios(autenticacion));
 
     app.get(
       "/api/v1/perfil",

@@ -83,6 +83,21 @@
   color: #475569;
 }
 
+.gestion-usuarios-enlace {
+  color: #15598a;
+  text-underline-offset: 3px;
+}
+
+.gestion-usuarios-enlace:hover {
+  color: #124565;
+}
+
+.gestion-usuarios-enlace:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid #176cab;
+  outline-offset: 3px;
+}
+
 .gestion-usuarios-rol {
   display: inline-block;
   padding: 4px 9px;

@@ -1,6 +1,8 @@
-import { MongoClient, MongoServerError } from "mongodb";
+import { MongoClient, MongoServerError, ObjectId } from "mongodb";
 import { conectarPartidos } from "./partidos.js";
 import { conectarSesiones } from "./sesiones.js";
+
+const proyeccionUsuarioPublico = { _id: 1, nombre: 1, correo: 1, rol: 1 };
 
 export class CorreoDuplicadoError extends Error {
   constructor() {
@@ -51,9 +53,15 @@ export async function conectarUsuarios({ uri, nombreBase }) {
         );
       },
       listarUsuarios() {
-        return usuarios.find({}, { projection: { _id: 1, nombre: 1, correo: 1, rol: 1 } })
+        return usuarios.find({}, { projection: proyeccionUsuarioPublico })
           .sort({ correo: 1 })
           .toArray();
+      },
+      buscarUsuarioPublicoPorId(idUsuario) {
+        return usuarios.findOne(
+          { _id: new ObjectId(idUsuario) },
+          { projection: proyeccionUsuarioPublico },
+        );
       },
       buscarPerfilPorId(idUsuario) {
         return usuarios.findOne(

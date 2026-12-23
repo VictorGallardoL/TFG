@@ -42,6 +42,34 @@ Lectura del mismo origen, exclusiva del rol `ADMIN`. La API comprueba la cookie 
 
 Todas las respuestas llevan `Cache-Control: no-store`. Los errores usan `{"mensaje":"<mensaje>"}`. La consulta incluye las cuentas `ADMIN` y `USER` en orden ascendente de correo. La proyección de MongoDB y la serialización limitan cada fila a los cuatro campos del contrato. `id` es el identificador público de la cuenta, obtenido al serializar `_id` como cadena. El alcance del listado de usuarios es independiente de las reglas de propiedad de partidos.
 
+## Consulta individual de usuario (HU-18)
+
+### `GET /api/v1/usuarios/{idUsuario}`
+
+Lectura del mismo origen, exclusiva del rol `ADMIN`. El middleware de HU-22 verifica la sesión y obtiene el rol vigente de la cuenta autenticada en MongoDB antes de validar la entrada o buscar la cuenta solicitada. Se aplican los controles de origen y transporte de HU-17. La petición no admite cuerpo ni parámetros de consulta y no requiere token CSRF.
+
+`idUsuario` es el identificador público del listado de HU-17. Debe contener exactamente 24 caracteres hexadecimales. La búsqueda usa el índice `_id` existente y proyecta solo `_id`, `nombre`, `correo` y `rol`. El `200 OK` devuelve el siguiente objeto directo.
+
+```json
+{
+  "id": "507f1f77bcf86cd799439011",
+  "nombre": "Alba Martín",
+  "correo": "alba@example.test",
+  "rol": "USER"
+}
+```
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | Cuenta `ADMIN` o `USER` encontrada. |
+| `400 Bad Request` | Identificador inválido, cuerpo o parámetros de consulta en una petición autorizada. |
+| `401 Unauthorized` | Sesión ausente, inválida, caducada o revocada, versión de credenciales obsoleta, o rechazo de los controles de origen o transporte de lectura. |
+| `403 Forbidden` | Sesión válida con rol vigente distinto de `ADMIN`. |
+| `404 Not Found` | Identificador válido sin cuenta asociada. |
+| `500 Internal Server Error` | Fallo interno con mensaje genérico. |
+
+Todas las respuestas llevan `Cache-Control: no-store`. Los errores usan `{"mensaje":"<mensaje>"}`. El detalle excluye contraseñas, hashes, tokens, sesiones y versiones de credenciales. Las rutas de partidos mantienen el filtro por propietario autenticado, también para administradores.
+
 ## Inicio de sesión y consulta de sesión (HU-04)
 
 Ambas rutas se consumen desde el mismo origen que el frontend y responden con `Cache-Control: no-store`. En HTTPS, la API verifica que el transporte público sea seguro. `POST` exige una cabecera `Origin` igual a `AUTH_ORIGEN`. `GET` comprueba esa igualdad si la cabecera está presente, ya que el navegador puede omitirla. Se rechazan las solicitudes marcadas como `same-site` o `cross-site` en `Sec-Fetch-Site`.

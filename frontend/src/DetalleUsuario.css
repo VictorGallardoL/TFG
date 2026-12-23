@@ -1,0 +1,89 @@
+.detalle-usuario {
+  max-width: 900px;
+}
+
+.detalle-usuario-volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.detalle-usuario-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 24px;
+}
+
+.detalle-usuario .detalle-usuario-encabezado h1,
+.detalle-usuario .panel-tarjeta {
+  margin: 0;
+}
+
+.detalle-usuario .panel-tarjeta {
+  padding: clamp(18px, 4vw, 32px);
+}
+
+.detalle-usuario-datos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 22px 32px;
+  margin: 0;
+}
+
+.detalle-usuario-datos dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.detalle-usuario-datos dt svg,
+.detalle-usuario-no-encontrado svg {
+  flex-shrink: 0;
+  color: #116db4;
+}
+
+.detalle-usuario-datos dd {
+  margin: 8px 0 0 26px;
+  color: #26384a;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.detalle-usuario-no-encontrado {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.detalle-usuario .detalle-usuario-error {
+  border-color: #f4c7c7;
+  background: #fff4f4;
+}
+
+.detalle-usuario-error p {
+  color: #8d2929;
+}
+
+.detalle-usuario-error button {
+  margin-top: 14px;
+  cursor: pointer;
+}
+
+.detalle-usuario-error button:focus-visible {
+  outline: 2px solid #176cab;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .detalle-usuario-datos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
