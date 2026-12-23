@@ -18,6 +18,7 @@ function ComprobarSesion({
 }) {
   const {
     estado,
+    identidad,
     reintentar,
     revalidarSesion,
     permitirRevalidacion,
@@ -66,10 +67,11 @@ function ComprobarSesion({
   const esperandoCierre = estadoCierre === "enCurso" && estado === "invalida";
   const estadoVisible = suspendida || esperandoCierre ? "comprobando" : estado;
 
-  if (estadoVisible === "valida") {
+  if (estadoVisible === "valida" && identidad) {
     return (
       <CierreSesionContexto.Provider
         value={{
+          identidad,
           estado: estadoCierre,
           version: versionCierre,
           cerrarSesion,

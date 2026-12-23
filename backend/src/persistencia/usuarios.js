@@ -50,6 +50,11 @@ export async function conectarUsuarios({ uri, nombreBase }) {
           { projection: { _id: 1, rol: 1, versionCredenciales: 1 } },
         );
       },
+      listarUsuarios() {
+        return usuarios.find({}, { projection: { _id: 1, nombre: 1, correo: 1, rol: 1 } })
+          .sort({ correo: 1 })
+          .toArray();
+      },
       buscarPerfilPorId(idUsuario) {
         return usuarios.findOne(
           { _id: idUsuario },

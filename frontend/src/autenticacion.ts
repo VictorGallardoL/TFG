@@ -3,6 +3,7 @@ import { createContext, useCallback, useEffect, useRef, useState } from "react";
 export const plazoAutenticacion = 15_000;
 
 type EstadoCierre = "disponible" | "enCurso" | "error" | "cerrada";
+type IdentidadSesion = { id: string; rol: string };
 // La ruta privada puede desmontarse mientras el navegador espera al servidor.
 let solicitudCierrePendiente: Promise<number | null> | null = null;
 const preparadoresCierreSesion = new Set<() => void>();
@@ -32,6 +33,7 @@ export function observarResultadoCierreSesion(observar: (status: number | null, 
 }
 
 export const CierreSesionContexto = createContext<{
+  identidad: IdentidadSesion;
   estado: Exclude<EstadoCierre, "cerrada">;
   version: number;
   cerrarSesion: () => void;
@@ -97,7 +99,7 @@ export function useCierreSesion() {
   return { estado, version, cerrarSesion };
 }
 
-export async function leerIdentidadSesion(respuesta: Response, registrar = true): Promise<{ id: string; rol: string } | null> {
+export async function leerIdentidadSesion(respuesta: Response, registrar = true): Promise<IdentidadSesion | null> {
   const cuerpo = await respuesta.text();
   let datos: unknown;
   try {
@@ -125,7 +127,9 @@ export async function contieneIdentidad(respuesta: Response) {
   return Boolean(await leerIdentidadSesion(respuesta));
 }
 
-type ResultadoSesion = "valida" | "invalida" | "error";
+type ResultadoSesion =
+  | { estado: "valida"; identidad: IdentidadSesion }
+  | { estado: "invalida" | "error" };
 
 export function useComprobacionSesion() {
   const [intento, setIntento] = useState(0);
@@ -140,7 +144,7 @@ export function useComprobacionSesion() {
     ]);
 
     async function consultarSesion() {
-      let resultado: ResultadoSesion = "error";
+      let resultado: ResultadoSesion = { estado: "error" };
       try {
         const respuesta = await fetch("/api/v1/auth/sesion", {
           credentials: "same-origin",
@@ -148,18 +152,20 @@ export function useComprobacionSesion() {
           redirect: "error",
           signal,
         });
+        if (controlador.signal.aborted) return;
+
         if (respuesta.status === 401) {
           invalidarIdSesionActual();
-          resultado = "invalida";
+          resultado = { estado: "invalida" };
         } else if (respuesta.status === 200) {
           const identidad = await leerIdentidadSesion(respuesta, false);
           if (identidad && !controlador.signal.aborted) {
             guardarIdSesionActual(identidad.id);
-            resultado = "valida";
+            resultado = { estado: "valida", identidad };
           }
         }
       } catch {
-        resultado = "error";
+        resultado = { estado: "error" };
       }
 
       if (!controlador.signal.aborted) {
@@ -175,7 +181,9 @@ export function useComprobacionSesion() {
     setIntento((anterior) => anterior + 1);
   }, []);
 
-  const estado = comprobacion?.intento === intento ? comprobacion.resultado : "comprobando";
+  const resultado = comprobacion?.intento === intento ? comprobacion.resultado : null;
+  const estado = resultado?.estado ?? "comprobando";
+  const identidad = resultado?.estado === "valida" ? resultado.identidad : null;
   const revalidarSesion = useCallback(() => {
     if (estado !== "valida" || revalidacionPerfilUsada.current) {
       return false;
@@ -189,5 +197,5 @@ export function useComprobacionSesion() {
     revalidacionPerfilUsada.current = false;
   }, []);
 
-  return { estado, reintentar, revalidarSesion, permitirRevalidacion };
+  return { estado, identidad, reintentar, revalidarSesion, permitirRevalidacion };
 }
