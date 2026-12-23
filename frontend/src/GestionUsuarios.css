@@ -34,6 +34,81 @@
   font-variant-numeric: tabular-nums;
 }
 
+.gestion-usuarios-busqueda {
+  max-width: 460px;
+  margin-bottom: 16px;
+}
+
+.gestion-usuarios-busqueda label {
+  display: block;
+  margin-bottom: 7px;
+  color: #33475b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.gestion-usuarios-busqueda-campo {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 48px;
+  padding: 0 6px 0 15px;
+  border: 1px solid #cbd6df;
+  border-radius: 10px;
+  background: #fff;
+  color: #567084;
+}
+
+.gestion-usuarios-busqueda-campo:focus-within {
+  border-color: #116db4;
+  box-shadow: 0 0 0 3px rgb(17 109 180 / 15%);
+}
+
+.gestion-usuarios-busqueda-campo > svg {
+  flex: none;
+}
+
+.gestion-usuarios-busqueda-campo input {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #182638;
+  font: inherit;
+}
+
+.gestion-usuarios-busqueda-campo input::placeholder {
+  color: #5f6f82;
+}
+
+.gestion-usuarios-busqueda-campo input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.gestion-usuarios-busqueda-campo button {
+  display: grid;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #526579;
+  cursor: pointer;
+}
+
+.gestion-usuarios-busqueda-campo button:hover {
+  background: #edf4f8;
+}
+
+.gestion-usuarios-busqueda-campo button:focus-visible {
+  outline: 2px solid #116db4;
+  outline-offset: -2px;
+}
+
 .gestion-usuarios .gestion-usuarios-tabla-contenedor,
 .gestion-usuarios .gestion-usuarios-mensaje {
   margin-top: 0;

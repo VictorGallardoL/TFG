@@ -9,6 +9,7 @@ import {
   plazoAutenticacion,
   registrarPreparadorCierreSesion,
 } from "../autenticacion";
+import { normalizarBusqueda } from "../busqueda";
 import "../MisPartidos.css";
 
 type Marcador = { local: number; visitante: number };
@@ -95,10 +96,6 @@ function formatearFecha(fecha: string) {
   const [anio, mes, dia] = fecha.split("-").map(Number);
   return new Intl.DateTimeFormat("es-ES", { dateStyle: "long", timeZone: "UTC" })
     .format(new Date(Date.UTC(anio, mes - 1, dia)));
-}
-
-function normalizarBusqueda(texto: string) {
-  return texto.trim().normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-ES");
 }
 
 function solicitar<T>(
