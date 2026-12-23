@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { entornoJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request as httpRequest } from "node:http";
@@ -14,7 +15,7 @@ const uri = "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=2500";
 const dbName = `bmvision_hu12_${randomUUID().replaceAll("-", "")}`;
 const client = new MongoClient(uri, { monitorCommands: true });
 const db = client.db(dbName);
-const config = leerConfiguracionAutenticacion({ NODE_ENV: "test", AUTH_ORIGEN: origen, AUTH_PERMITIR_HTTP_LOCAL: "true" }, host);
+const config = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba, NODE_ENV: "test", AUTH_ORIGEN: origen, AUTH_PERMITIR_HTTP_LOCAL: "true" }, host);
 const mongoCommands = [];
 const servers = [];
 let repo;
@@ -34,8 +35,8 @@ async function startServer(partidosAdapter = partidos) {
 
 async function createAccount({ role = "USER", userVersion = 0, sessionVersion = userVersion, expiresAt = new Date(Date.now() + 60_000), insertSession = true } = {}) {
   const idUsuario = new ObjectId();
-  const token = randomBytes(32).toString("base64url");
-  const hashToken = createHash("sha256").update(token).digest("hex");
+  const token = await firmarJwtDePrueba({ sub: idUsuario.toHexString() });
+  const hashToken = hashJwtDePrueba(token);
   await db.collection("usuarios").insertOne({ _id: idUsuario, nombre: `Cuenta ${role}`, correo: `${randomUUID()}@example.test`, hashContrasena: "hash-ficticio", rol: role, versionCredenciales: userVersion });
   if (insertSession) await db.collection("sesiones").insertOne({ _id: new ObjectId(), idUsuario, hashToken, versionCredenciales: sessionVersion, fechaCreacion: new Date(), fechaExpiracion: expiresAt });
   return { idUsuario, token, cookie: `bmvision_sesion=${token}` };

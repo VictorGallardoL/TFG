@@ -5,6 +5,7 @@ import { crearApp } from "../../backend/src/app.js";
 import { leerConfiguracionAutenticacion } from "../../backend/src/configuracion-autenticacion.js";
 import { conectarUsuarios } from "../../backend/src/persistencia/usuarios.js";
 import { iniciarVite } from "./fixture-registro.mjs";
+import { entornoJwtDePrueba } from "../../backend/test/jwt-fixture.mjs";
 
 const requireBackend = createRequire(new URL("../../backend/package.json", import.meta.url));
 const { MongoClient, ObjectId } = requireBackend("mongodb");
@@ -70,6 +71,7 @@ export async function iniciarStackLogin() {
     });
     frontend = await iniciarVite(servidor);
     const configuracion = leerConfiguracionAutenticacion({
+      ...entornoJwtDePrueba,
       NODE_ENV: "test",
       AUTH_ORIGEN: frontend.url,
       AUTH_PERMITIR_HTTP_LOCAL: "true",

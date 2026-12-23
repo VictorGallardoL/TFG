@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { entornoJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -10,7 +11,7 @@ import { leerConfiguracionAutenticacion } from "../src/configuracion-autenticaci
 const origen = "http://127.0.0.1:5173";
 const cookie = "bmvision_sesion";
 const tokenCsrf = randomBytes(32).toString("base64url");
-const configuracion = leerConfiguracionAutenticacion({
+const configuracion = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
   NODE_ENV: "test",
   AUTH_ORIGEN: origen,
   AUTH_PERMITIR_HTTP_LOCAL: "true",
@@ -25,8 +26,8 @@ function posponer() {
 async function crearHarness({ crearPartido } = {}) {
   const idUsuario = new ObjectId();
   const idSesion = new ObjectId();
-  const tokenSesion = randomBytes(32).toString("base64url");
-  const hashToken = createHash("sha256").update(tokenSesion).digest("hex");
+  const tokenSesion = await firmarJwtDePrueba({ sub: idUsuario.toHexString() });
+  const hashToken = hashJwtDePrueba(tokenSesion);
   const sesion = {
     _id: idSesion,
     idUsuario,

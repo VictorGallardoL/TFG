@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { entornoJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
@@ -19,7 +20,7 @@ const cliente = new MongoClient(uri);
 const base = cliente.db(nombreBase);
 const raizBackend = dirname(dirname(fileURLToPath(import.meta.url)));
 const rutaServidor = resolve(raizBackend, "src/server.js");
-const config = leerConfiguracionAutenticacion({
+const config = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
   NODE_ENV: "test",
   AUTH_ORIGEN: origen,
   AUTH_PERMITIR_HTTP_LOCAL: "true",
@@ -50,6 +51,7 @@ async function puertoLibre() {
 async function arrancarServidorProduccion() {
   const port = await puertoLibre();
   const env = {
+    ...entornoJwtDePrueba,
     PATH: process.env.PATH,
     PATHEXT: process.env.PATHEXT,
     SystemRoot: process.env.SystemRoot,
@@ -137,9 +139,9 @@ async function crearCuenta({ rol = "USER", versionCredenciales = 0 } = {}) {
 }
 
 async function crearSesion(idUsuario, versionCredenciales = 0) {
-  const tokenSesion = randomBytes(32).toString("base64url");
+  const tokenSesion = await firmarJwtDePrueba({ sub: idUsuario.toHexString() });
   const tokenCsrf = randomBytes(32).toString("base64url");
-  const hashToken = createHash("sha256").update(tokenSesion).digest("hex");
+  const hashToken = hashJwtDePrueba(tokenSesion);
   const inserted = await base.collection("sesiones").insertOne({
     idUsuario,
     hashToken,

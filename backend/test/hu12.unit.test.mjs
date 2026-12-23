@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { entornoJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request as httpRequest } from "node:http";
@@ -10,13 +11,13 @@ import { leerConfiguracionAutenticacion } from "../src/configuracion-autenticaci
 
 const host = "127.0.0.1";
 const origen = "http://127.0.0.1:5173";
-const configuracion = leerConfiguracionAutenticacion({ NODE_ENV: "test", AUTH_ORIGEN: origen, AUTH_PERMITIR_HTTP_LOCAL: "true" }, host);
+const configuracion = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba, NODE_ENV: "test", AUTH_ORIGEN: origen, AUTH_PERMITIR_HTTP_LOCAL: "true" }, host);
 
 async function harness({ estadoSesion = "valida", buscarPartidoPorIdYUsuario = async () => null, listarPartidos = async () => [] } = {}) {
   const idUsuario = new ObjectId();
   const idSesion = new ObjectId();
-  const token = randomBytes(32).toString("base64url");
-  const hashToken = createHash("sha256").update(token).digest("hex");
+  const token = await firmarJwtDePrueba({ sub: idUsuario.toHexString() });
+  const hashToken = hashJwtDePrueba(token);
   const sesion = { _id: idSesion, idUsuario, hashToken, versionCredenciales: 0, fechaExpiracion: new Date(Date.now() + 60_000) };
   const llamadas = [];
   const usuarios = { buscarIdentidadPorId: async (id) => id.equals(idUsuario) && estadoSesion !== "invalida"

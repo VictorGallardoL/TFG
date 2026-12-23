@@ -25,7 +25,7 @@ La colección `sesiones` de MongoDB guarda una sesión por inicio de sesión cor
 |---|---|
 | `_id` | Identificador único generado por MongoDB. |
 | `idUsuario` | Identificador del documento asociado en `usuarios`, del mismo tipo que `usuarios._id`. |
-| `hashToken` | Digest SHA-256 en hexadecimal del token opaco emitido al navegador. El token se genera a partir de 32 bytes aleatorios. |
+| `hashToken` | Digest SHA-256 en hexadecimal del JWT firmado emitido al navegador. MongoDB conserva el hash del token completo, no el token. El JWT lleva claims mínimos `iss`, `aud`, `sub`, `iat`, `exp` y `jti`; la identidad y vigencia se verifican también contra esta sesión persistida. |
 | `fechaCreacion` | Fecha BSON en que se crea la sesión. |
 | `fechaExpiracion` | Fecha BSON de vencimiento, calculada al crear la sesión a partir de `AUTH_DURACION_SEGUNDOS`, con 28 800 segundos por defecto. |
 
@@ -35,7 +35,7 @@ La colección tiene un índice único sobre `hashToken` y un índice TTL sobre `
 
 El documento de `sesiones` puede incluir `tokenCsrf`, un valor aleatorio independiente asociado a esa sesión. Tiene al menos 32 bytes de entropía criptográfica y permanece estable durante la sesión para soportar varias pestañas y peticiones concurrentes. Las sesiones creadas antes de HU-07 lo inicializan de forma atómica al solicitar el token por primera vez. El token deja de ser válido cuando la sesión se elimina o caduca; el índice TTL existente elimina el documento de sesión.
 
-El token CSRF no es el token opaco de autenticación ni sustituye la cookie HttpOnly. El cliente lo mantiene solo en memoria y lo envía en `X-CSRF-Token` para operaciones autenticadas de escritura.
+El token CSRF no es el JWT de autenticación ni sustituye la cookie HttpOnly. El cliente lo mantiene solo en memoria y lo envía en `X-CSRF-Token` para operaciones autenticadas de escritura.
 
 ## Modificación del perfil (HU-07)
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { configuracionJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { once } from "node:events";
@@ -23,6 +24,7 @@ const config = {
   cookieSegura: false,
   desarrolloLocal: true,
   duracionMs: 60_000,
+  ...configuracionJwtDePrueba(),
 };
 const servers = [];
 let repo;
@@ -81,8 +83,8 @@ async function iniciarApp(usuarios = repo, sesiones = undefined, configuracion =
 }
 
 async function crearSesion(idUsuario, versionCredenciales = undefined) {
-  const token = randomBytes(32).toString("base64url");
-  const hashToken = createHash("sha256").update(token).digest("hex");
+  const token = await firmarJwtDePrueba({ sub: idUsuario.toString() });
+  const hashToken = hashJwtDePrueba(token);
   const sessionDoc = {
     idUsuario,
     hashToken,

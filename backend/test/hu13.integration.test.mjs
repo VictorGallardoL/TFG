@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { entornoJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request as httpRequest } from "node:http";
@@ -13,16 +14,16 @@ const host = "127.0.0.1"; const origin = "http://127.0.0.1:5173";
 const uri = "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=2500";
 const dbName = `bmvision_hu13_${randomUUID().replaceAll("-", "")}`;
 const client = new MongoClient(uri, { monitorCommands: true }); const db = client.db(dbName);
-const config = leerConfiguracionAutenticacion({ NODE_ENV: "test", AUTH_ORIGEN: origin, AUTH_PERMITIR_HTTP_LOCAL: "true" }, host);
+const config = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba, NODE_ENV: "test", AUTH_ORIGEN: origin, AUTH_PERMITIR_HTTP_LOCAL: "true" }, host);
 const commands = []; const servers = []; let repo; let sessions; let partidos; let owned = false;
 client.on("commandStarted", (event) => commands.push({ databaseName: event.databaseName, commandName: event.commandName, collection: event.command[event.commandName] }));
 const partyCommands = () => commands.filter((c) => c.databaseName === dbName && c.collection === "partidos" && !["endSessions", "killCursors"].includes(c.commandName));
 const resetPartyCommands = () => { commands.splice(0); };
 async function server(adapter = partidos, authConfig = config) { const s = createServer(crearApp({ crearUsuario: repo.crearUsuario, autenticacion: { configuracion: authConfig, usuarios: repo, sesiones: sessions }, partidos: adapter })); s.listen(0, host); await once(s, "listening"); servers.push(s); return `http://${host}:${s.address().port}`; }
 async function account({ role = "USER", userVersion = 0, sessionVersion = userVersion, expires = new Date(Date.now() + 60000), session = true } = {}) {
-  const idUsuario = new ObjectId(); const token = randomBytes(32).toString("base64url"); const csrf = randomBytes(32).toString("base64url");
+  const idUsuario = new ObjectId(); const token = await firmarJwtDePrueba({ sub: idUsuario.toHexString() }); const csrf = randomBytes(32).toString("base64url");
   await db.collection("usuarios").insertOne({ _id: idUsuario, nombre: "Ficticio", correo: `${randomUUID()}@example.test`, hashContrasena: "hash-no-real", rol: role, versionCredenciales: userVersion });
-  if (session) await db.collection("sesiones").insertOne({ _id: new ObjectId(), idUsuario, hashToken: createHash("sha256").update(token).digest("hex"), tokenCsrf: csrf, versionCredenciales: sessionVersion, fechaCreacion: new Date(), fechaExpiracion: expires });
+  if (session) await db.collection("sesiones").insertOne({ _id: new ObjectId(), idUsuario, hashToken: hashJwtDePrueba(token), tokenCsrf: csrf, versionCredenciales: sessionVersion, fechaCreacion: new Date(), fechaExpiracion: expires });
   return { idUsuario, token, csrf, cookie: `bmvision_sesion=${token}` };
 }
 function fixture(a, extra = {}) { return { _id: new ObjectId(), idUsuario: a.idUsuario, equipoLocal: "Local", equipoVisitante: "Visitante", fecha: "2025-03-08", fechaRegistro: new Date("2025-01-02T03:04:05.000Z"), interno: "no-modificar", ...extra }; }
@@ -111,7 +112,7 @@ test("HU13-I12 origen, transporte y Fetch Metadata inválidos no acceden a parti
   for (const opts of [{ originHeader: null }, { originHeader: "http://attacker.example" }, { headers: { "Sec-Fetch-Site": "same-site" } }, { headers: { "Sec-Fetch-Site": "cross-site" } }]) {
     resetPartyCommands(); await response(await put(url, p._id, { account: a, ...opts }), 403); const operations = partyCommands(); assert.deepEqual(await snapshot(p._id), beforeDoc); assert.equal(operations.length, 0);
   }
-  const secureConfig = leerConfiguracionAutenticacion({ NODE_ENV: "test", AUTH_ORIGEN: "https://127.0.0.1:5173" }, host);
+  const secureConfig = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba, NODE_ENV: "test", AUTH_ORIGEN: "https://127.0.0.1:5173" }, host);
   const secureUrl = await server(partidos, secureConfig);
   resetPartyCommands();
   await response(await put(secureUrl, p._id, { account: a, cookie: `__Host-bmvision_sesion=${a.token}`, originHeader: "https://127.0.0.1:5173", headers: { "X-Forwarded-Proto": "http" } }), 403);

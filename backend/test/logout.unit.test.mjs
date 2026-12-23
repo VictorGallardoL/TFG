@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { entornoJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -10,13 +11,13 @@ import { conectarSesiones } from "../src/persistencia/sesiones.js";
 const host = "127.0.0.1";
 const origenLocal = "http://127.0.0.1:5173";
 const origenSeguro = "https://cuentas.example.test";
-const token = randomBytes(32).toString("base64url");
-const otroToken = randomBytes(32).toString("base64url");
-const hashToken = createHash("sha256").update(token).digest("hex");
+const token = await firmarJwtDePrueba();
+const otroToken = await firmarJwtDePrueba();
+const hashToken = hashJwtDePrueba(token);
 
 async function abrirApp(t, { segura = false, eliminar } = {}) {
   const origen = segura ? origenSeguro : origenLocal;
-  const configuracion = leerConfiguracionAutenticacion({
+  const configuracion = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
     AUTH_ORIGEN: origen,
     NODE_ENV: segura ? "production" : "test",
     AUTH_PERMITIR_HTTP_LOCAL: "true",

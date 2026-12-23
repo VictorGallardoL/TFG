@@ -41,7 +41,7 @@ Envía `Content-Type: application/json` y un objeto con las cadenas obligatorias
 | `401 Unauthorized` | Credenciales incorrectas. El mismo mensaje cubre correo inexistente y contraseña incorrecta. |
 | `500 Internal Server Error` | Error interno con un mensaje genérico. |
 
-La cookie contiene un token opaco. Tiene `HttpOnly`, `SameSite=Lax` y `Path=/`, se limita al host y es una cookie de navegador sin persistencia explícita. Con HTTPS lleva `Secure` y se llama `__Host-bmvision_sesion`. En el entorno local HTTP habilitado expresamente se llama `bmvision_sesion`.
+La cookie contiene un JWT firmado mediante JWS con HS256. Tiene `HttpOnly`, `SameSite=Lax` y `Path=/`, se limita al host y es una cookie de navegador sin persistencia explícita. Con HTTPS lleva `Secure` y se llama `__Host-bmvision_sesion`. En el entorno local HTTP habilitado expresamente se llama `bmvision_sesion`. La API valida firma, algoritmo, emisor, audiencia, sujeto, identificador y expiración; después confirma en MongoDB la sesión asociada al hash SHA-256 del token completo y consulta el rol actual de la cuenta. El payload no se cifra y no incluye datos personales ni roles.
 
 ### `GET /api/v1/auth/sesion`
 
@@ -57,7 +57,7 @@ Las respuestas de error de ambas rutas tienen la forma `{"mensaje":"<mensaje>"}`
 
 ## Cierre de sesión (HU-05)
 
-`POST /api/v1/auth/logout` se consume desde el mismo origen que el frontend y se envía sin cuerpo. La API identifica la sesión exclusivamente por el token opaco de la cookie de autenticación y usa su hash SHA-256 para eliminar únicamente la sesión correspondiente en MongoDB. La cuenta y sus demás sesiones se conservan. La operación es idempotente y se realiza exclusivamente mediante `POST`.
+`POST /api/v1/auth/logout` se consume desde el mismo origen que el frontend y se envía sin cuerpo. La API identifica la sesión exclusivamente por el JWT de la cookie de autenticación y usa el hash SHA-256 del token completo para eliminar únicamente la sesión correspondiente en MongoDB. La cuenta y sus demás sesiones se conservan. La operación es idempotente y se realiza exclusivamente mediante `POST`.
 
 Antes de modificar la sesión o devolver una cookie expirada, la API exige que `Origin` coincida exactamente con `AUTH_ORIGEN` y rechaza los valores `same-site` y `cross-site` de `Sec-Fetch-Site`. El transporte público debe ser HTTPS, con la excepción explícita de HTTP local descrita en la [configuración del backend](architecture.md#configuración-del-backend).
 
@@ -89,7 +89,7 @@ La respuesta omite identificadores internos, roles, contraseñas, hashes y token
 
 ### `GET /api/v1/auth/csrf`
 
-Ruta autenticada de solo lectura. Usa la cookie de sesión opaca y la sesión vigente en MongoDB. Conserva la política de lecturas autenticadas: `Origin`, cuando está presente, debe coincidir exactamente con `AUTH_ORIGEN`; se rechazan `Sec-Fetch-Site: same-site` y `cross-site`, y se mantienen las restricciones de transporte. No exige que un GET legítimo incluya `Origin`.
+Ruta autenticada de solo lectura. Usa la cookie JWT y confirma la sesión vigente en MongoDB. Conserva la política de lecturas autenticadas: `Origin`, cuando está presente, debe coincidir exactamente con `AUTH_ORIGEN`; se rechazan `Sec-Fetch-Site: same-site` y `cross-site`, y se mantienen las restricciones de transporte. No exige que un GET legítimo incluya `Origin`.
 
 Todas las respuestas llevan `Cache-Control: no-store`.
 

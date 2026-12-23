@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Router } from "express";
+import { SignJWT, jwtVerify } from "jose";
 import { esCorreoValido, normalizarCorreo } from "../../shared/validacion-registro.mjs";
 import { verificarContrasena } from "./contrasena.js";
 
@@ -62,7 +63,41 @@ function leerToken(cabeceraCookie, nombre) {
   }
 
   const token = coincidencias[0].slice(prefijo.length);
-  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+  return token.length <= 2048 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)
+    ? token
+    : null;
+}
+
+function identificadorJwtValido(valor) {
+  if (typeof valor !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(valor)) return false;
+  const bytes = Buffer.from(valor, "base64url");
+  return bytes.length === 32 && bytes.toString("base64url") === valor;
+}
+
+async function verificarTokenSesion(token, configuracion) {
+  try {
+    const { payload, protectedHeader } = await jwtVerify(token, configuracion.claveFirma, {
+      algorithms: ["HS256"],
+      issuer: configuracion.emisor,
+      audience: configuracion.audiencia,
+      requiredClaims: ["iss", "aud", "sub", "exp", "iat", "jti"],
+    });
+    const clavesPermitidas = new Set(["iss", "aud", "sub", "exp", "iat", "jti"]);
+    const clavesCabeceraPermitidas = new Set(["alg", "typ"]);
+    if (protectedHeader.alg !== "HS256" || protectedHeader.typ !== "JWT"
+      || Object.keys(protectedHeader).some((clave) => !clavesCabeceraPermitidas.has(clave))
+      || Object.keys(payload).some((clave) => !clavesPermitidas.has(clave))
+      || typeof payload.sub !== "string" || !payload.sub
+      || !Number.isSafeInteger(payload.exp) || !Number.isSafeInteger(payload.iat)
+      || payload.exp <= payload.iat
+      || payload.iat > Math.floor(Date.now() / 1000)
+      || !identificadorJwtValido(payload.jti)) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
 }
 
 export function crearMiddlewareSesion({ configuracion, usuarios, sesiones }, { incluirCodigoError = false } = {}) {
@@ -80,7 +115,19 @@ export function crearMiddlewareSesion({ configuracion, usuarios, sesiones }, { i
         : { mensaje: mensajeSesion });
     }
 
+    const claims = await verificarTokenSesion(token, configuracion);
+    if (!claims) {
+      return respuesta.status(401).json(incluirCodigoError
+        ? { codigo: "SESION_INVALIDA", mensaje: mensajeSesion }
+        : { mensaje: mensajeSesion });
+    }
+
     const sesion = await sesiones.buscarSesionVigente({ hashToken: calcularHashToken(token), ahora: new Date() });
+    if (!sesion || sesion.idUsuario?.toString() !== claims.sub) {
+      return respuesta.status(401).json(incluirCodigoError
+        ? { codigo: "SESION_INVALIDA", mensaje: mensajeSesion }
+        : { mensaje: mensajeSesion });
+    }
     const usuario = sesion && await usuarios.buscarIdentidadPorId(sesion.idUsuario);
     const versionSesion = normalizarVersionCredenciales(sesion);
     const versionUsuario = normalizarVersionCredenciales(usuario);
@@ -179,15 +226,26 @@ export function crearRutasAutenticacion(autenticacion, leerJson) {
     }
 
     const identidad = identificarUsuario(usuario);
-    const token = randomBytes(32).toString("base64url");
-    const hashToken = calcularHashToken(token);
     const fechaCreacion = new Date();
+    const iat = Math.floor(fechaCreacion.getTime() / 1000);
+    const fechaExpiracion = new Date(fechaCreacion.getTime() + configuracion.duracionMs);
+    const exp = Math.floor(fechaExpiracion.getTime() / 1000);
+    const token = await new SignJWT({})
+      .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+      .setIssuer(configuracion.emisor)
+      .setAudience(configuracion.audiencia)
+      .setSubject(identidad.id)
+      .setJti(randomBytes(32).toString("base64url"))
+      .setIssuedAt(iat)
+      .setExpirationTime(exp)
+      .sign(configuracion.claveFirma);
+    const hashToken = calcularHashToken(token);
     await sesiones.crearSesion({
       idUsuario: usuario._id,
       hashToken,
       versionCredenciales,
       fechaCreacion,
-      fechaExpiracion: new Date(fechaCreacion.getTime() + configuracion.duracionMs),
+      fechaExpiracion,
     });
 
     let usuarioConfirmado;

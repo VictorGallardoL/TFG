@@ -1,4 +1,5 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
+import { entornoJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request as httpRequest } from "node:http";
@@ -15,7 +16,7 @@ const uri = process.env.HU14_MONGODB_URI ?? "mongodb://127.0.0.1:27018/?serverSe
 const dbName = `bmvision_hu14_${randomUUID().replaceAll("-", "")}`;
 const client = new MongoClient(uri);
 const db = client.db(dbName);
-const config = leerConfiguracionAutenticacion({
+const config = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
   NODE_ENV: "test",
   AUTH_ORIGEN: origin,
   AUTH_PERMITIR_HTTP_LOCAL: "true",
@@ -59,7 +60,7 @@ async function account({
   session = true,
 } = {}) {
   const idUsuario = new ObjectId();
-  const token = randomBytes(32).toString("base64url");
+  const token = await firmarJwtDePrueba({ sub: idUsuario.toHexString() });
   const csrf = randomBytes(32).toString("base64url");
   await db.collection("usuarios").insertOne({
     _id: idUsuario,
@@ -73,7 +74,7 @@ async function account({
     await db.collection("sesiones").insertOne({
       _id: new ObjectId(),
       idUsuario,
-      hashToken: createHash("sha256").update(token).digest("hex"),
+      hashToken: hashJwtDePrueba(token),
       tokenCsrf: csrf,
       versionCredenciales: sessionVersion,
       fechaCreacion: new Date(),
