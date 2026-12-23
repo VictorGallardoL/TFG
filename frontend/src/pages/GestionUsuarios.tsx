@@ -1,37 +1,22 @@
 import { useContext, useEffect, useState, type ContextType } from "react";
 import { UsersRound } from "lucide-react";
-import { Navigate } from "react-router";
+import { Link, Navigate } from "react-router";
 import { CierreSesionContexto, obtenerIdSesionActual, plazoAutenticacion } from "../autenticacion";
+import { esUsuarioPublico, type UsuarioPublico } from "../usuarios";
 import "../GestionUsuarios.css";
-
-type UsuarioListado = {
-  id: string;
-  nombre: string;
-  correo: string;
-  rol: "ADMIN" | "USER";
-};
 
 type EstadoConsulta =
   | { tipo: "cargando" }
-  | { tipo: "listado"; usuarios: UsuarioListado[] }
+  | { tipo: "listado"; usuarios: UsuarioPublico[] }
   | { tipo: "error"; mensaje: string };
 
 type SesionPrivada = NonNullable<ContextType<typeof CierreSesionContexto>>;
 
 const mensajeError = "No se pudo cargar el listado de usuarios. Inténtalo de nuevo.";
 
-function esUsuarioListado(dato: unknown): dato is UsuarioListado {
-  return Boolean(dato && typeof dato === "object"
-    && Object.keys(dato).length === 4
-    && "id" in dato && typeof dato.id === "string" && /^[a-f\d]{24}$/i.test(dato.id)
-    && "nombre" in dato && typeof dato.nombre === "string"
-    && "correo" in dato && typeof dato.correo === "string"
-    && "rol" in dato && (dato.rol === "ADMIN" || dato.rol === "USER"));
-}
-
-function leerListado(dato: unknown): UsuarioListado[] {
+function leerListado(dato: unknown): UsuarioPublico[] {
   if (!dato || typeof dato !== "object" || Object.keys(dato).length !== 1
-    || !("usuarios" in dato) || !Array.isArray(dato.usuarios) || !dato.usuarios.every(esUsuarioListado)) {
+    || !("usuarios" in dato) || !Array.isArray(dato.usuarios) || !dato.usuarios.every(esUsuarioPublico)) {
     throw new Error("Respuesta de usuarios no válida.");
   }
   return dato.usuarios;
@@ -170,7 +155,11 @@ function ListadoUsuarios({ sesion }: { sesion: SesionPrivada }) {
             <tbody>
               {usuarios.map(({ id, nombre, correo, rol }) => (
                 <tr key={id}>
-                  <th scope="row">{nombre}</th>
+                  <th scope="row">
+                    <Link className="gestion-usuarios-enlace" to={`/app/usuarios/${encodeURIComponent(id)}`}>
+                      {nombre}
+                    </Link>
+                  </th>
                   <td>{correo}</td>
                   <td>
                     <span className={`gestion-usuarios-rol gestion-usuarios-rol-${rol.toLowerCase()}`}>

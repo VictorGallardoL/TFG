@@ -191,12 +191,15 @@
     top: 0;
     bottom: 0;
     width: 260px;
+    visibility: hidden;
     transform: translateX(-100%);
-    transition: transform 0.25s ease;
+    transition: transform 0.25s ease, visibility 0s linear 0.25s;
   }
 
   .panel-sidebar.abierto {
+    visibility: visible;
     transform: translateX(0);
+    transition-delay: 0s;
   }
 
   .panel-fondo-movil {
