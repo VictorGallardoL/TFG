@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { entornoJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -10,10 +11,10 @@ import { leerConfiguracionAutenticacion } from "../src/configuracion-autenticaci
 const host = "127.0.0.1";
 const origen = `http://${host}:5173`;
 const nombreCookie = "bmvision_sesion";
-const token = randomBytes(32).toString("base64url");
-const cookie = `${nombreCookie}=${token}`;
-const hashToken = createHash("sha256").update(token).digest("hex");
 const idUsuario = new ObjectId();
+const token = await firmarJwtDePrueba({ sub: idUsuario.toHexString() });
+const cookie = `${nombreCookie}=${token}`;
+const hashToken = hashJwtDePrueba(token);
 const datosSensibles = [token, hashToken, idUsuario.toHexString(), "hash-ficticio-no-debe-salir"];
 
 function afirmarErrorSinFiltraciones(texto) {
@@ -30,7 +31,7 @@ async function abrirApp(t, {
 } = {}) {
   const usuarios = { buscarIdentidadPorId, buscarPerfilPorId };
   const sesiones = { buscarSesionVigente };
-  const configuracion = leerConfiguracionAutenticacion({
+  const configuracion = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
     NODE_ENV: "test",
     AUTH_ORIGEN: origenAutenticacion,
     AUTH_PERMITIR_HTTP_LOCAL: "true",
@@ -135,7 +136,7 @@ test("HU06-U05 rechaza Origin y Sec-Fetch-Site no autorizados sin datos privados
   ]) await afirmar401(await app.consultar({ cabeceras }));
 });
 
-test("HU06-U05b una configuraciÃ³n HTTPS rechaza HTTP aunque la cookie sea segura", async (t) => {
+test("HU06-U05b una configuración HTTPS rechaza HTTP aunque la cookie sea segura", async (t) => {
   let consultasSesion = 0;
   const app = await abrirApp(t, {
     origenAutenticacion: `https://${host}:5173`,

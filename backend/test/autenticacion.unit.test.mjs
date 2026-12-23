@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { jwtVerify } from "jose";
+import { entornoJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, scryptSync } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -15,11 +17,12 @@ import { conectarSesiones } from "../src/persistencia/sesiones.js";
 const origenLocal = "http://127.0.0.1:5173";
 const origenSeguro = "https://cuentas.example.test";
 const entornoLocal = {
+  ...entornoJwtDePrueba,
   NODE_ENV: "test",
   AUTH_ORIGEN: origenLocal,
   AUTH_PERMITIR_HTTP_LOCAL: "true",
 };
-const entornoSeguro = { NODE_ENV: "production", AUTH_ORIGEN: origenSeguro };
+const entornoSeguro = { ...entornoJwtDePrueba, NODE_ENV: "production", AUTH_ORIGEN: origenSeguro };
 
 // Vector con sal de prueba fija, calculado sin recurrir al generador de altas.
 const contrasena = " breve ";
@@ -76,12 +79,12 @@ test("A-U04 exige origen y admite solo un origen HTTP o HTTPS canónico", () => 
   for (const AUTH_ORIGEN of [undefined, "", "   ", "no-es-una-url", "ftp://example.test",
     origenSeguro + "/", origenSeguro + "?a=1", origenSeguro + "/ruta", "https://cuenta@example.test"]) {
     assert.throws(
-      () => leerConfiguracionAutenticacion({ AUTH_ORIGEN }, "127.0.0.1"),
+      () => leerConfiguracionAutenticacion({ ...entornoJwtDePrueba, AUTH_ORIGEN }, "127.0.0.1"),
       ErrorConfiguracionAutenticacion,
     );
   }
   assert.equal(
-    leerConfiguracionAutenticacion({ AUTH_ORIGEN: " " + origenSeguro + " " }, "127.0.0.1").origen,
+    leerConfiguracionAutenticacion({ ...entornoJwtDePrueba, AUTH_ORIGEN: " " + origenSeguro + " " }, "127.0.0.1").origen,
     origenSeguro,
   );
 });
@@ -102,14 +105,14 @@ test("A-U05 HTTP solo se habilita expresamente en loopback fuera de producción"
     ["http://localhost:5173", "localhost"],
     ["http://[::1]:5173", "::1"],
   ]) {
-    const config = leerConfiguracionAutenticacion({ ...entornoLocal, AUTH_ORIGEN: origen }, host);
+    const config = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba, ...entornoLocal, AUTH_ORIGEN: origen }, host);
     assert.equal(config.cookieSegura, false);
     assert.equal(config.nombreCookie, "bmvision_sesion");
   }
 });
 
 test("A-U06 HTTPS activa el nombre protegido y Secure incluso con la opción local presente", () => {
-  const config = leerConfiguracionAutenticacion({
+  const config = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
     ...entornoSeguro, AUTH_PERMITIR_HTTP_LOCAL: "true",
   }, "127.0.0.1");
   assert.equal(config.origen, origenSeguro);
@@ -118,7 +121,7 @@ test("A-U06 HTTPS activa el nombre protegido y Secure incluso con la opción loc
 });
 
 test("A-U07 usa ocho horas por defecto y valida la duración configurable en segundos", () => {
-  const config = (duracion) => leerConfiguracionAutenticacion({
+  const config = (duracion) => leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
     ...entornoSeguro, AUTH_DURACION_SEGUNDOS: duracion,
   }, "127.0.0.1");
   assert.equal(config(undefined).duracionMs, 8 * 60 * 60 * 1000);
@@ -223,17 +226,23 @@ test("A-U10 el controlador exige Origin autorizado incluso con credenciales corr
   assert.equal(app.guardadas.length, 0);
 });
 
-test("A-U11 el controlador genera un token de 32 bytes y entrega únicamente su SHA-256 al repositorio", async (t) => {
+test("A-U11 el controlador emite un JWT mínimo y entrega únicamente su SHA-256 al repositorio", async (t) => {
   const app = await abrirAppAislada(t);
   const inicio = Date.now();
   const respuesta = await app.login({ correo: "  " + app.correo.toUpperCase() + "  ", contrasena });
   assert.equal(respuesta.status, 200);
   assert.deepEqual(await respuesta.json(), { usuario: { id: "usuario-ficticio", rol: "USER" } });
   const cookie = respuesta.headers.get("set-cookie") ?? "";
-  const coincidencia = /^bmvision_sesion=([A-Za-z0-9_-]{43});/.exec(cookie);
-  assert.ok(coincidencia, "Una única cookie debe contener el token opaco");
+  const coincidencia = /^bmvision_sesion=([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+);/.exec(cookie);
+  assert.ok(coincidencia, "Una única cookie debe contener el JWT de sesión");
   const token = coincidencia[1];
-  assert.equal(Buffer.from(token, "base64url").length, 32);
+  const { payload, protectedHeader } = await jwtVerify(token, Buffer.from(entornoJwtDePrueba.AUTH_JWT_SECRET, "base64url"), {
+    algorithms: ["HS256"], issuer: entornoJwtDePrueba.AUTH_JWT_ISSUER, audience: entornoJwtDePrueba.AUTH_JWT_AUDIENCE,
+  });
+  assert.equal(protectedHeader.alg, "HS256");
+  assert.deepEqual(Object.keys(payload).sort(), ["aud", "exp", "iat", "iss", "jti", "sub"]);
+  assert.equal(payload.sub, "usuario-ficticio");
+  assert.match(payload.jti, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(app.guardadas.length, 1);
   const [sesion] = app.guardadas;
   assert.deepEqual(Object.keys(sesion).sort(), ["fechaCreacion", "fechaExpiracion", "hashToken", "idUsuario", "versionCredenciales"]);
@@ -242,4 +251,24 @@ test("A-U11 el controlador genera un token de 32 bytes y entrega únicamente su 
   assert.equal(sesion.hashToken, createHash("sha256").update(token).digest("hex"));
   assert.ok(sesion.fechaCreacion.getTime() >= inicio);
   assert.equal(sesion.fechaExpiracion - sesion.fechaCreacion, 28_800_000);
+});
+
+test("JWT-U01 exige una clave canónica de al menos 256 bits y emisor y audiencia", () => {
+  for (const AUTH_JWT_SECRET of [undefined, "", "no-es-base64url!", Buffer.alloc(31, 0x42).toString("base64url")]) {
+    assert.throws(() => leerConfiguracionAutenticacion({ ...entornoLocal, AUTH_JWT_SECRET }, "127.0.0.1"),
+      /AUTH_JWT_SECRET/);
+  }
+  for (const cambios of [
+    { AUTH_JWT_ISSUER: "" },
+    { AUTH_JWT_AUDIENCE: "" },
+    { AUTH_JWT_ISSUER: "   " },
+    { AUTH_JWT_AUDIENCE: "   " },
+  ]) {
+    assert.throws(() => leerConfiguracionAutenticacion({ ...entornoLocal, ...cambios }, "127.0.0.1"),
+      /AUTH_JWT_ISSUER y AUTH_JWT_AUDIENCE/);
+  }
+  const config = leerConfiguracionAutenticacion(entornoLocal, "127.0.0.1");
+  assert.equal(config.claveFirma.length, 32);
+  assert.equal(config.emisor, entornoJwtDePrueba.AUTH_JWT_ISSUER);
+  assert.equal(config.audiencia, entornoJwtDePrueba.AUTH_JWT_AUDIENCE);
 });

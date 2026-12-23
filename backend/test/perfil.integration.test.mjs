@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { entornoJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request as solicitarHttp } from "node:http";
@@ -84,7 +85,7 @@ function cookieSesion(respuesta) {
   const par = cabecera.split(";")[0];
   assert.ok(par.startsWith(`${nombreCookie}=`));
   const token = par.slice(nombreCookie.length + 1);
-  assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(token, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
   return { cookie: par, token, hashToken: createHash("sha256").update(token).digest("hex") };
 }
 
@@ -180,7 +181,7 @@ describe("HU-06 perfil con Express y MongoDB reales", () => {
     basePropia = true;
     repositorio = await conectarUsuarios({ uri: uriMongo, nombreBase });
     const sesiones = await repositorio.conectarSesiones();
-    const configuracion = leerConfiguracionAutenticacion({
+    const configuracion = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
       NODE_ENV: "test",
       AUTH_ORIGEN: origen,
       AUTH_PERMITIR_HTTP_LOCAL: "true",
@@ -344,7 +345,7 @@ test("HU06-I06 si MongoDB se desconecta durante autenticación, perfil devuelve 
     const uriProxy = `mongodb://${host}:${puertoProxy}/?serverSelectionTimeoutMS=900&heartbeatFrequencyMS=500`;
     repositorioError = await conectarUsuarios({ uri: uriProxy, nombreBase: nombreBaseError });
     const sesiones = await repositorioError.conectarSesiones();
-    const configuracion = leerConfiguracionAutenticacion({
+    const configuracion = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
       NODE_ENV: "test",
       AUTH_ORIGEN: origen,
       AUTH_PERMITIR_HTTP_LOCAL: "true",

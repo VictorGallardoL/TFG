@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { configuracionJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -174,7 +175,7 @@ test("HU08-U11 cupo scrypt admite dos activas y seis pendientes y satura la sigu
 test("HU08-U12 ruta rechaza nueva igual a actual sin mutar ni consumir intentos", async () => {
   const usuarioId = randomUUID();
   const sesionId = randomUUID();
-  const tokenCookie = randomBytes(32).toString("base64url");
+  const tokenCookie = await firmarJwtDePrueba({ sub: usuarioId });
   const tokenCsrf = randomBytes(32).toString("base64url");
   const stored = {
     nombre: "Usuario ficticio",
@@ -195,7 +196,7 @@ test("HU08-U12 ruta rechaza nueva igual a actual sin mutar ni consumir intentos"
     },
   };
   const sesiones = {
-    buscarSesionVigente: async ({ hashToken }) => hashToken === createHash("sha256").update(tokenCookie).digest("hex")
+    buscarSesionVigente: async ({ hashToken }) => hashToken === hashJwtDePrueba(tokenCookie)
       ? { _id: sesionId, idUsuario: usuarioId, versionCredenciales: stored.versionCredenciales }
       : null,
     buscarTokenCsrfVigente: async (id) => id === sesionId ? tokenCsrf : null,
@@ -212,6 +213,7 @@ test("HU08-U12 ruta rechaza nueva igual a actual sin mutar ni consumir intentos"
         cookieSegura: false,
         desarrolloLocal: true,
         duracionMs: 60_000,
+        ...configuracionJwtDePrueba(),
       },
       usuarios,
       sesiones,

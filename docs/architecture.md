@@ -17,7 +17,7 @@ Estos son acuerdos previos de alto nivel, no una auditoría del repositorio. Ant
 ## Autenticación por sesión (HU-04)
 
 - `/login` inicia sesión mediante `POST /api/v1/auth/login`. El backend verifica la contraseña con el hash scrypt de la cuenta y emite una cookie `HttpOnly`, `SameSite=Lax`, sin atributo `Domain` y con `Secure` en HTTPS.
-- El backend almacena el hash SHA-256 del token opaco en `sesiones`, con el identificador de usuario y las fechas de creación y vencimiento. Comprueba el vencimiento de cada sesión y utiliza un índice TTL para limpiar documentos vencidos. La [descripción de la colección](domain-model.md) detalla sus índices y campos.
+- El backend emite un JWT firmado como JWS con HS256 y almacena en `sesiones` el hash SHA-256 del token completo, junto con el identificador de usuario y las fechas de creación y vencimiento. En cada solicitud verifica el JWT y consulta MongoDB para confirmar sesión, usuario y versión de credenciales; el rol actual procede de la cuenta. Comprueba el vencimiento y utiliza un índice TTL para limpiar documentos vencidos. La [descripción de la colección](domain-model.md) detalla sus índices y campos.
 - El frontend consulta `GET /api/v1/auth/sesion` para resolver el acceso a `/login` y a `/app`. La API comprueba la sesión y obtiene el rol de la cuenta en cada consulta autenticada. Se mantienen los requisitos de autorización de las operaciones reservadas a administradores. Cada usuario, incluido el administrador, solo puede acceder a sus propios partidos y estadísticas.
 - El cliente y la API comparten origen. La API valida `Origin` contra `AUTH_ORIGEN` según el [contrato REST](api-rest.md) y comprueba el transporte HTTPS cuando corresponde.
 - Las futuras operaciones autenticadas de escritura deberán verificar que `Origin` coincide exactamente con `AUTH_ORIGEN` y exigir en una cabecera un token CSRF ligado a la sesión. Las operaciones `GET` seguirán siendo de solo lectura.
@@ -73,6 +73,11 @@ Estos son acuerdos previos de alto nivel, no una auditoría del repositorio. Ant
 | `AUTH_ORIGEN` | Obligatoria. Origen público exacto del frontend, con esquema, host y puerto cuando corresponda, sin ruta ni barra final. En producción debe ser HTTPS. |
 | `AUTH_PERMITIR_HTTP_LOCAL` | Habilita HTTP con el valor `true` fuera de `NODE_ENV=production` y exige que el origen y el backend usen loopback. Omite esta variable en producción. |
 | `AUTH_DURACION_SEGUNDOS` | Duración absoluta de la sesión en segundos, con un entero positivo y un valor predeterminado de `28800` (ocho horas). |
+| `AUTH_JWT_SECRET` | Obligatoria. Clave aleatoria en Base64URL, decodificada a un mínimo de 32 bytes. Se mantiene fuera del repositorio. |
+| `AUTH_JWT_ISSUER` | Emisor JWT esperado y emitido por la API. |
+| `AUTH_JWT_AUDIENCE` | Audiencia JWT esperada y emitida por la API. |
+
+Para generar una clave local, ejecuta `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` y guarda la salida únicamente en el entorno local protegido. Para rotarla, genera una clave nueva, sustituye `AUTH_JWT_SECRET` y reinicia la API. Los JWT firmados con la clave anterior dejan de validarse y sus sesiones deben iniciarse de nuevo. No se conserva una clave anterior ni se implementa rotación automática.
 
 `MONGODB_URI` y `MONGODB_DB` seleccionan la instancia y la base de datos. `HOST` y `PORT` son opcionales y, por defecto, valen `127.0.0.1` y `3000`. `npm --prefix backend start` carga `backend/.env` cuando está presente. Las variables de la terminal tienen prioridad.
 
@@ -87,7 +92,7 @@ if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env
 npm --prefix backend start
 ```
 
-El ejemplo usa `AUTH_ORIGEN=http://127.0.0.1:5173`, `AUTH_PERMITIR_HTTP_LOCAL=true` y el backend en `127.0.0.1:3000`. Si ya tenías `backend/.env`, incorpora esas variables para el desarrollo local y ajusta `MONGODB_URI` y `MONGODB_DB` a tu instancia. Inicia el frontend en otra terminal.
+El ejemplo usa `AUTH_ORIGEN=http://127.0.0.1:5173`, `AUTH_PERMITIR_HTTP_LOCAL=true` y el backend en `127.0.0.1:3000`. Si ya tenías `backend/.env`, incorpora las variables de autenticación JWT y genera un valor local para `AUTH_JWT_SECRET`; ajusta `MONGODB_URI` y `MONGODB_DB` a tu instancia. Inicia el frontend en otra terminal.
 
 ```powershell
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort

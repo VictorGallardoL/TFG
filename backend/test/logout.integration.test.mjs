@@ -6,6 +6,7 @@ import { createConnection, createServer } from "node:net";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { MongoClient } from "mongodb";
+import { entornoJwtDePrueba } from "./jwt-fixture.mjs";
 
 const host = "127.0.0.1";
 const puertoMongo = 27017;
@@ -82,6 +83,7 @@ async function reservarPuerto() {
 function iniciarBackend(puerto, puertoProxy) {
   const env = {
     ...process.env,
+    ...entornoJwtDePrueba,
     NODE_ENV: "test",
     HOST: host,
     PORT: String(puerto),
@@ -125,7 +127,7 @@ function leerSesion(respuesta) {
   const [cookie] = respuesta.cookies[0].split("; ");
   assert.ok(cookie.startsWith(nombreCookie + "="), "El inicio de sesión establece su cookie");
   const token = cookie.slice(nombreCookie.length + 1);
-  assert.ok(/^[A-Za-z0-9_-]{43}$/.test(token), "El valor es un token de sesión válido");
+  assert.ok(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token), "El valor es un JWT de sesión válido");
   return { cookie, token, hash: calcularHash(token) };
 }
 

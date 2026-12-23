@@ -9,14 +9,15 @@ import { crearApp } from '../src/app.js';
 import { conectarUsuarios } from '../src/persistencia/usuarios.js';
 import { crearHashContrasena } from '../src/contrasena.js';
 import { crearLimitadorReautenticacion } from '../src/reautenticacion.js';
+import { configuracionJwtDePrueba, entornoJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from './jwt-fixture.mjs';
 const uri='mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=2000',name='bmvision_hu07_test_'+randomUUID().replaceAll('-',''),client=new MongoClient(uri),db=client.db(name),origin='http://127.0.0.1:5173',pw='Ficticia-Integracion17!';
-let repo,sessions,hash;const servers=[];const config={origen:origin,nombreCookie:'bmvision_sesion',cookieSegura:false,desarrolloLocal:true,duracionMs:60000};
+let repo,sessions,hash;const servers=[];const config={origen:origin,nombreCookie:'bmvision_sesion',cookieSegura:false,desarrolloLocal:true,duracionMs:60000,...configuracionJwtDePrueba()};
 const defer=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 before(async()=>{await client.connect();assert.equal((await db.listCollections().toArray()).length,0);repo=await conectarUsuarios({uri,nombreBase:name});sessions=await repo.conectarSesiones();hash=await crearHashContrasena(pw);});
 after(async()=>{for(const s of servers){s.closeAllConnections();await new Promise(r=>s.close(r));}await repo?.cerrar();await db.dropDatabase();await client.close();});
 async function app(users=repo,cfg=config,sessionRepo=sessions){const s=createServer(crearApp({crearUsuario:repo.crearUsuario,autenticacion:{configuracion:cfg,usuarios:users,sesiones:sessionRepo}}));s.listen(0,'127.0.0.1');await once(s,'listening');servers.push(s);return 'http://127.0.0.1:'+s.address().port;}
 async function account(){const correo=randomUUID()+'@example.test';await repo.crearUsuario({nombre:'Original',correo,hashContrasena:hash});const user=await db.collection('usuarios').findOne({correo});return {...user,...await session(user._id)};}
-async function session(idUsuario){const token=randomBytes(32).toString('base64url'),hashToken=createHash('sha256').update(token).digest('hex');const s={idUsuario,hashToken,fechaExpiracion:new Date(Date.now()+60000)};const ins=await db.collection('sesiones').insertOne(s);return {cookie:'bmvision_sesion='+token,sid:ins.insertedId};}
+async function session(idUsuario){const token=await firmarJwtDePrueba({sub:idUsuario.toString()}),hashToken=hashJwtDePrueba(token);const s={idUsuario,hashToken,fechaExpiracion:new Date(Date.now()+60000)};const ins=await db.collection('sesiones').insertOne(s);return {cookie:'bmvision_sesion='+token,sid:ins.insertedId};}
 async function request(url,path,method='GET',body,cookie,headers={}){return fetch(url+path,{method,headers:{...(cookie?{Cookie:cookie}:{}),...(body===undefined?{}:{'Content-Type':'application/json'}),...headers},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(10000)});}
 async function token(url,a){const r=await request(url,'/api/v1/auth/csrf','GET',undefined,a.cookie);assert.equal(r.status,200);noStore(r);return (await r.json()).token;}
 async function put(url,a,data,headers={}){const t=await token(url,a);return request(url,'/api/v1/perfil','PUT',data,a.cookie,{Origin:origin,'X-CSRF-Token':t,...headers});}
@@ -46,7 +47,7 @@ test('HU07-I16 correo solo desarrollo local con configuración real',async()=>{
  [{NODE_ENV:'production',AUTH_ORIGEN:'https://example.test'},'127.0.0.1',false],
  [{NODE_ENV:'test',AUTH_ORIGEN:'https://example.test'},'127.0.0.1',false],
  [{NODE_ENV:'test',AUTH_ORIGEN:origin,AUTH_PERMITIR_HTTP_LOCAL:'true'},'127.0.0.1',true]]){
- const cfg=leerConfiguracionAutenticacion(env,host);assert.equal(cfg.desarrolloLocal,allowed);
+ const cfg=leerConfiguracionAutenticacion({...entornoJwtDePrueba,...env},host);assert.equal(cfg.desarrolloLocal,allowed);
  const a=await account(),url=await app(repo,cfg),cookie=cfg.cookieSegura?a.cookie.replace('bmvision_sesion=','__Host-bmvision_sesion='):a.cookie;
  const headers={Origin:cfg.origen,...(cfg.cookieSegura?{'X-Forwarded-Proto':'https'}:{})};
  const cr=await request(url,'/api/v1/auth/csrf','GET',undefined,cookie,headers);assert.equal(cr.status,200);const csrf=(await cr.json()).token;

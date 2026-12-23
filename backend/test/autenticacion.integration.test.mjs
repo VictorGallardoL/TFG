@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { entornoJwtDePrueba, firmarJwtDePrueba, hashJwtDePrueba } from "./jwt-fixture.mjs";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -80,13 +81,14 @@ function leerCookie(respuesta, nombre = "bmvision_sesion") {
   const [par, ...atributos] = respuesta.cookies[0].split("; ");
   assert.ok(par.startsWith(nombre + "="), "La cookie usa el nombre esperado");
   const token = par.slice(nombre.length + 1);
-  assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(token, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
   return { par, token, atributos };
 }
 
 function iniciarProceso(puerto, entornoAuth, conexion = mongoLocal) {
   const env = {
     ...process.env,
+    ...entornoJwtDePrueba,
     NODE_ENV: "test",
     HOST: host,
     PORT: String(puerto),
@@ -134,7 +136,7 @@ describe("HU-04 con Express y MongoDB reales en loopback", () => {
     });
   }
 
-  const configLocal = leerConfiguracionAutenticacion({
+  const configLocal = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
     NODE_ENV: "test",
     AUTH_ORIGEN: origenLocal,
     AUTH_PERMITIR_HTTP_LOCAL: "true",
@@ -149,7 +151,7 @@ describe("HU-04 con Express y MongoDB reales en loopback", () => {
     repositorioSesiones = await repositorio.conectarSesiones();
     servidor = createServer(app(configLocal));
     url = "http://" + host + ":" + await escuchar(servidor);
-    const configSegura = leerConfiguracionAutenticacion({
+    const configSegura = leerConfiguracionAutenticacion({ ...entornoJwtDePrueba,
       NODE_ENV: "production", AUTH_ORIGEN: origenSeguro,
     }, host);
     servidorSeguro = createServer(app(configSegura));
@@ -299,10 +301,58 @@ describe("HU-04 con Express y MongoDB reales en loopback", () => {
     const cookie = leerCookie(await autenticar(correo));
     const otroToken = (cookie.token[0] === "A" ? "B" : "A") + cookie.token.slice(1);
     for (const entrada of [undefined, "otro=valor", "bmvision_sesion=corta",
+      "bmvision_sesion=" + "A".repeat(43),
       "bmvision_sesion=" + otroToken, cookie.par + "; " + cookie.par]) {
       afirmarError(await consultar(entrada), 401, "La sesión no es válida o ha caducado.");
     }
     assert.equal((await consultar(cookie.par)).codigo, 200, "La cookie original conserva acceso");
+  });
+
+  test("A-I06b rechaza JWT manipulados, con firma o claims inválidos y discrepancia de sesión", async () => {
+    const correo = "cuenta-i06b@example.test";
+    const usuario = await registrar(correo);
+    const original = leerCookie(await autenticar(correo));
+    const documento = await sesiones.findOne({ idUsuario: usuario._id, hashToken: hashJwtDePrueba(original.token) });
+    assert.ok(documento);
+
+    const alterado = (original.token[0] === "A" ? "B" : "A") + original.token.slice(1);
+    const codificar = (valor) => Buffer.from(JSON.stringify(valor)).toString("base64url");
+    const algNone = `${codificar({ alg: "none", typ: "JWT" })}.${codificar({
+      iss: entornoJwtDePrueba.AUTH_JWT_ISSUER,
+      aud: entornoJwtDePrueba.AUTH_JWT_AUDIENCE,
+      sub: usuario._id.toHexString(),
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 60,
+      jti: Buffer.alloc(32, 0x44).toString("base64url"),
+    })}.A`;
+    const claimsInvalidos = await Promise.all([
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), clave: Buffer.alloc(32, 0x43) }),
+      algNone,
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), header: { alg: "HS384", typ: "JWT" } }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), header: { alg: "HS256", typ: "JWT", kid: "clave-no-permitida" } }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), iss: "otro-emisor" }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), aud: "otra-audiencia" }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), claims: { iss: undefined } }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), claims: { aud: undefined } }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), exp: Math.floor(Date.now() / 1000) - 5 }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), claims: { exp: undefined } }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), iat: Math.floor(Date.now() / 1000) + 60 }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), claims: { sub: undefined } }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), claims: { iat: undefined } }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), claims: { jti: undefined } }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), jti: "corto" }),
+      firmarJwtDePrueba({ sub: usuario._id.toHexString(), claims: { extra: "no-permitido" } }),
+    ]);
+    for (const token of [alterado, ...claimsInvalidos]) {
+      afirmarError(await consultar("bmvision_sesion=" + token), 401, "La sesión no es válida o ha caducado.");
+    }
+
+    const sujetoDistinto = await firmarJwtDePrueba({ sub: new ObjectId().toHexString() });
+    assert.equal(await sesiones.updateOne({ _id: documento._id }, {
+      $set: { hashToken: hashJwtDePrueba(sujetoDistinto) },
+    }).then(({ modifiedCount }) => modifiedCount), 1);
+    afirmarError(await consultar("bmvision_sesion=" + sujetoDistinto), 401, "La sesión no es válida o ha caducado.");
+    assert.equal((await consultar(original.par)).codigo, 401, "El token anterior ya no encuentra su sesión persistida");
   });
 
   test("A-I07 un usuario eliminado pierde acceso aunque la sesión siga vigente en MongoDB", async () => {
@@ -414,6 +464,8 @@ for (const [id, entorno, esperado] of [
     /AUTH_ORIGEN debe usar HTTPS/],
   ["A-I15", { AUTH_ORIGEN: origenSeguro, AUTH_DURACION_SEGUNDOS: "-42" },
     /AUTH_DURACION_SEGUNDOS debe ser una duración positiva/],
+  ["JWT-I01", { AUTH_ORIGEN: origenLocal, AUTH_PERMITIR_HTTP_LOCAL: "true", AUTH_JWT_SECRET: "" },
+    /Configura AUTH_JWT_SECRET/],
 ]) {
   test(id + " el punto de entrada rechaza configuración antes de conectar a MongoDB", async (t) => {
     let conexiones = 0;
