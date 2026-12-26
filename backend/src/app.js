@@ -194,6 +194,43 @@ function crearRutasUsuarios(autenticacion) {
   const rutas = express.Router();
   const consultaListado = (peticion) => peticion.path === "/";
   const mensajeDetalleError = "No se pudo consultar el detalle del usuario. Inténtalo de nuevo.";
+  const mensajeCreacionError = "No se pudo confirmar la creación del usuario. El resultado podría ser incierto; consulta el listado antes de volver a intentarlo.";
+
+  rutas.post("/",
+    (_peticion, respuesta, siguiente) => {
+      respuesta.set("Cache-Control", "no-store");
+      siguiente();
+    },
+    validarOrigenEscritura(autenticacion.configuracion),
+    crearMiddlewareSesion(autenticacion),
+    (_peticion, respuesta, siguiente) => {
+      if (respuesta.locals.usuario.rol !== "ADMIN") {
+        return respuesta.status(403).json({ mensaje: "No tienes permiso para crear usuarios." });
+      }
+      return siguiente();
+    },
+    crearMiddlewareCsrf(autenticacion),
+    (peticion, respuesta, siguiente) => {
+      leerJson(peticion, respuesta, (error) => {
+        if (error?.status >= 400 && error.status < 500) {
+          return respuesta.status(400).json({ mensaje: "Envía un cuerpo JSON válido para crear el usuario." });
+        }
+        return siguiente(error);
+      });
+    },
+    (peticion, respuesta, siguiente) => {
+      const datos = peticion.body;
+      const campos = ["nombre", "correo", "contrasena"];
+      if (Object.keys(peticion.query ?? {}).length > 0
+        || !datos || typeof datos !== "object" || Array.isArray(datos)
+        || Object.keys(datos).length !== campos.length
+        || campos.some((campo) => !Object.hasOwn(datos, campo))) {
+        return respuesta.status(400).json({ mensaje: "Envía únicamente nombre, correo y contraseña, sin parámetros adicionales." });
+      }
+      return siguiente();
+    },
+    crearRegistro({ crearUsuario: (datos) => autenticacion.usuarios.crearUsuario(datos) }),
+  );
 
   // Comprueba la sesión y el rol antes de que Express decodifique el identificador.
   rutas.get(["/", /^\/[^/]+\/?$/],
@@ -236,6 +273,9 @@ function crearRutasUsuarios(autenticacion) {
 
   rutas.use((error, peticion, respuesta, siguiente) => {
     if (respuesta.headersSent) return siguiente(error);
+    if (peticion.method === "POST") {
+      return respuesta.status(500).json({ mensaje: mensajeCreacionError });
+    }
     if (error instanceof URIError && error.status === 400) {
       return respuesta.status(400).json({ mensaje: "El identificador del usuario no es válido." });
     }
