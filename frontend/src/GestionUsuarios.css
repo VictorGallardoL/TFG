@@ -2,6 +2,10 @@
   max-width: 1120px;
 }
 
+.gestion-usuarios-crear {
+  margin-bottom: 20px;
+}
+
 .gestion-usuarios-encabezado {
   display: flex;
   align-items: center;

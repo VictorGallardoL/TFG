@@ -137,6 +137,12 @@ function ListadoUsuarios({ sesion }: { sesion: SesionPrivada }) {
         </div>
       </header>
 
+      {!cerrandoSesion && (
+        <Link className="boton boton-principal gestion-usuarios-crear" to="/app/usuarios/nuevo">
+          Crear usuario
+        </Link>
+      )}
+
       {!cerrandoSesion && consulta.tipo === "cargando" && (
         <div className="panel-tarjeta gestion-usuarios-mensaje" role="status">
           <p>Cargando usuarios…</p>

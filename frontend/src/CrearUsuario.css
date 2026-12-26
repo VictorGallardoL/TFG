@@ -1,0 +1,92 @@
+.crear-usuario {
+  max-width: 760px;
+}
+
+.crear-usuario-volver {
+  display: inline-block;
+  margin-block: 12px;
+  color: #15598a;
+  text-underline-offset: 3px;
+}
+
+.crear-usuario fieldset {
+  min-width: 0;
+  margin: 20px 0;
+  padding: 0;
+  border: 0;
+}
+
+.crear-usuario-leyenda {
+  margin-bottom: 18px;
+  font-weight: 700;
+}
+
+.crear-usuario-campo {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 20px;
+}
+
+.crear-usuario-campo label {
+  font-weight: 650;
+  color: #26384a;
+}
+
+.crear-usuario-campo input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #8798a8;
+  border-radius: 9px;
+  color: #182638;
+  background: #fff;
+  font: inherit;
+}
+
+.crear-usuario-campo input:disabled {
+  background: #f1f5f8;
+}
+
+.crear-usuario-campo input[aria-invalid="true"] {
+  border-color: #a32126;
+}
+
+.crear-usuario :is(input, button, a, [tabindex]):focus-visible {
+  outline: 3px solid #176cab;
+  outline-offset: 3px;
+}
+
+.crear-usuario-ayuda,
+.crear-usuario-error-campo {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.crear-usuario-ayuda {
+  color: #526273;
+}
+
+.crear-usuario-error-campo {
+  color: #8d2929;
+}
+
+.crear-usuario-error,
+.crear-usuario-seguridad {
+  padding: 14px;
+  border-radius: 9px;
+  background: #fff4f4;
+  color: #8d2929;
+  overflow-wrap: anywhere;
+}
+
+.crear-usuario button {
+  cursor: pointer;
+}
+
+.crear-usuario button:disabled,
+.crear-usuario fieldset:disabled button {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
