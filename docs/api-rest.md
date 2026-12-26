@@ -70,6 +70,27 @@ Lectura del mismo origen, exclusiva del rol `ADMIN`. El middleware de HU-22 veri
 
 Todas las respuestas llevan `Cache-Control: no-store`. Los errores usan `{"mensaje":"<mensaje>"}`. El detalle excluye contraseñas, hashes, tokens, sesiones y versiones de credenciales. Las rutas de partidos mantienen el filtro por propietario autenticado, también para administradores.
 
+## Modificación de usuarios (HU-20)
+
+### `PUT /api/v1/usuarios/{idUsuario}`
+
+Ruta de escritura exclusiva de `ADMIN` según el rol vigente comprobado por el middleware de sesión. El ID debe contener exactamente 24 caracteres hexadecimales. Requiere `Content-Type: application/json`, origen y transporte permitidos, controles vigentes de `Sec-Fetch-Site` y `X-CSRF-Token` asociado a la sesión autenticada. No acepta parámetros de consulta. El cuerpo debe contener exactamente `nombre` y `correo`; no admite `rol`, contraseña, identificadores ni campos adicionales. No requiere la contraseña de la cuenta objetivo ni la expone.
+
+El nombre se recorta y admite de 1 a 100 caracteres Unicode. El correo se recorta, normaliza a minúsculas y debe cumplir la regla compartida de formato y longitud. La respuesta `200` devuelve el objeto público directo (`id`, `nombre`, `correo`, `rol`). Todas las respuestas, incluidos errores de middleware, llevan `Cache-Control: no-store`.
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | Usuario actualizado; objeto público directo. |
+| `400 Bad Request` | ID, cuerpo, campos o valores inválidos; propiedad adicional; parámetros no admitidos. No se modifica la cuenta. |
+| `401 Unauthorized` | Sesión ausente, inválida, revocada, caducada o con versión de credenciales obsoleta. |
+| `403 Forbidden` | Rol vigente distinto de `ADMIN`, objetivo igual a la cuenta administradora autenticada, o rechazo de origen, transporte, `Sec-Fetch-Site` o CSRF. |
+| `404 Not Found` | Cuenta no encontrada. |
+| `409 Conflict` | Correo duplicado o modificación concurrente; no se aplica una actualización parcial. |
+| `500 Internal Server Error` | Error genérico. El cliente no reenvía automáticamente una escritura ambigua. |
+| `503 Service Unavailable` | En producción, se solicitó cambiar el correo y aún no existe infraestructura de envío/verificación. No se modifica nombre ni correo en esa petición. |
+
+La operación de MongoDB condiciona la actualización al ID y a los valores de nombre y correo leídos previamente; el índice único existente garantiza la exclusividad final del correo. En desarrollo local el administrador puede guardar directamente un correo normalizado distinto, sin pedir ni enviar la contraseña de la cuenta objetivo. En producción, el correo activo no se cambia: hasta que exista un remitente real y un flujo aprobado de token de un solo uso, aleatorio, caducable y consumible, un cambio de correo responde `503`. No se guarda un correo pendiente ni se presenta la dirección como verificada. El nombre se puede modificar en ambos entornos cuando el correo enviado coincide con el activo.
+
 ## Inicio de sesión y consulta de sesión (HU-04)
 
 Ambas rutas se consumen desde el mismo origen que el frontend y responden con `Cache-Control: no-store`. En HTTPS, la API verifica que el transporte público sea seguro. `POST` exige una cabecera `Origin` igual a `AUTH_ORIGEN`. `GET` comprueba esa igualdad si la cabecera está presente, ya que el navegador puede omitirla. Se rechazan las solicitudes marcadas como `same-site` o `cross-site` en `Sec-Fetch-Site`.

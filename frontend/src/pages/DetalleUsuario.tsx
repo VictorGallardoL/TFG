@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState, type ContextType } from "react";
-import { ArrowLeft, Mail, Shield, UserRound, UserRoundX } from "lucide-react";
+import { ArrowLeft, Mail, Pencil, Shield, UserRound, UserRoundX } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router";
 import { CierreSesionContexto, obtenerIdSesionActual, plazoAutenticacion } from "../autenticacion";
 import { esUsuarioPublico, type UsuarioPublico } from "../usuarios";
@@ -160,6 +160,11 @@ function ConsultaUsuario({ idUsuario, sesion }: { idUsuario: string; sesion: Ses
                   </dd>
                 </div>
               </dl>
+              {consulta.usuario.id.toLowerCase() !== idSesion.toLowerCase() && (
+                <Link className="boton boton-principal detalle-usuario-editar" to={`/app/usuarios/${encodeURIComponent(consulta.usuario.id)}/editar`}>
+                  <Pencil size={17} aria-hidden="true" /> Modificar usuario
+                </Link>
+              )}
             </div>
           )}
         </>

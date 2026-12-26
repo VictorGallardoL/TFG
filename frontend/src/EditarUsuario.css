@@ -1,0 +1,110 @@
+.editar-usuario {
+  max-width: 760px;
+}
+
+.editar-usuario-volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.editar-usuario > h1 {
+  margin: 20px 0 24px;
+}
+
+.editar-usuario > .panel-tarjeta {
+  margin: 0;
+  padding: clamp(18px, 4vw, 32px);
+}
+
+.editar-usuario-ayuda {
+  margin: 0 0 22px;
+  color: #475569;
+}
+
+.editar-usuario fieldset {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.editar-usuario fieldset legend {
+  margin-bottom: 16px;
+  color: #26384a;
+  font-weight: 700;
+}
+
+.editar-usuario-campo {
+  display: grid;
+  gap: 7px;
+}
+
+.editar-usuario-campo label {
+  color: #33475b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.editar-usuario-campo input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #bdcbd8;
+  border-radius: 8px;
+  background: #fff;
+  color: #182638;
+  font: inherit;
+}
+
+.editar-usuario-campo input:focus-visible {
+  outline: 2px solid #176cab;
+  outline-offset: 2px;
+}
+
+.editar-usuario-campo input[aria-invalid="true"] {
+  border-color: #9c2d2d;
+}
+
+.editar-usuario-error-campo,
+.editar-usuario-error-resumen,
+.editar-usuario-error > p {
+  margin: 0;
+  color: #8d2929;
+}
+
+.editar-usuario-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.editar-usuario-acciones .boton,
+.editar-usuario-error .boton {
+  text-decoration: none;
+}
+
+.editar-usuario-acciones .boton:focus-visible,
+.editar-usuario-error .boton:focus-visible {
+  outline: 2px solid #176cab;
+  outline-offset: 3px;
+}
+
+.editar-usuario-error {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  border-color: #f4c7c7;
+  background: #fff4f4;
+}
+
+@media (max-width: 560px) {
+  .editar-usuario-acciones {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

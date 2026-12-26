@@ -28,6 +28,19 @@
   padding: clamp(18px, 4vw, 32px);
 }
 
+.detalle-usuario-editar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+  text-decoration: none;
+}
+
+.detalle-usuario-editar:focus-visible {
+  outline: 2px solid #176cab;
+  outline-offset: 3px;
+}
+
 .detalle-usuario-datos {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;

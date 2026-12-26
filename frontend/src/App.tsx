@@ -18,6 +18,7 @@ import EditarPartido from "./pages/EditarPartido";
 import GestionUsuarios from "./pages/GestionUsuarios";
 import DetalleUsuario from "./pages/DetalleUsuario";
 import CrearUsuario from "./pages/CrearUsuario";
+import EditarUsuario from "./pages/EditarUsuario";
 import PanelLayout from "./components/PanelLayout";
 import RutaPrivada from "./components/RutaPrivada";
 
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="perfil" element={<Perfil />} />
           <Route path="usuarios" element={<GestionUsuarios />} />
           <Route path="usuarios/nuevo" element={<CrearUsuario />} />
+          <Route path="usuarios/:idUsuario/editar" element={<EditarUsuario />} />
           <Route path="usuarios/:idUsuario" element={<DetalleUsuario />} />
         </Route>
 

@@ -46,6 +46,12 @@ Estos son acuerdos previos de alto nivel, no una auditoría del repositorio. Ant
 - El cambio de correo no verificado se permite provisionalmente solo en desarrollo local y queda deshabilitado en producción. No se envían correos de verificación ni notificación en HU-07. Las sesiones actuales se conservan provisionalmente; siguen referenciando `idUsuario`, y los inicios de sesión nuevos usan el correo actualizado. La verificación, notificación y política de rotación/revocación tras reautenticación deben resolverse antes del despliegue público.
 - Las respuestas de HU-07 son `no-store`; los errores de cliente incluyen un código seguro además del mensaje para distinguir validación, reautenticación, CSRF, duplicidad, conflicto y límite de intentos. La respuesta satisfactoria solo expone nombre y correo.
 
+### Modificación administrativa de usuarios (HU-20)
+
+- `PUT /api/v1/usuarios/{idUsuario}` permite a un `ADMIN` vigente cambiar nombre y correo de otra cuenta; excluye su propia cuenta, que conserva el flujo HU-07. Se conservan el middleware central de sesión, JWS/JWT, versión de credenciales, origen, transporte, `Sec-Fetch-Site` y token CSRF. El cuerpo no acepta rol, contraseña ni campos adicionales y no requiere la contraseña de la cuenta objetivo.
+- La modificación del nombre está disponible en desarrollo y producción. En desarrollo local el correo se modifica directamente con normalización y el índice único existente. En producción, mientras falte un remitente real y el flujo de tokens de verificación, un intento de cambiar el correo responde `503` antes de modificar cualquier campo; el correo activo permanece intacto. No se genera ni se expone un token en la respuesta.
+- La interfaz descarta las respuestas de otra identidad, ruta o sesión y no repite automáticamente una escritura cuyo resultado sea ambiguo. Todas las respuestas de la ruta son `no-store`.
+
 ### Límites y concurrencia de HU-07
 
 - **S01 — reautenticación:** el control local permite como máximo dos verificaciones scrypt activas y seis pendientes en el proceso, además del límite de cinco intentos fallidos por cuenta cada quince minutos. Es una protección por proceso, no una cuota global coordinada entre instancias; se mantiene como pendiente el refuerzo distribuido y siguen vigentes las tareas de seguridad anteriores.
