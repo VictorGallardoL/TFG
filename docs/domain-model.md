@@ -45,6 +45,12 @@ Las sesiones siguen referenciando `_id` del usuario mediante `idUsuario`, no su 
 
 La revocación impide autenticar nuevas solicitudes; no cancela una actualización que ya superó la autenticación y está ejecutándose. Esa operación admitida puede finalizar después del logout, mientras que el frontend debe descartar su respuesta privada antigua. Un aborto en el navegador solo interrumpe la espera del cliente y no garantiza cancelar la escritura del servidor.
 
+## Modificación administrativa de usuario (HU-20)
+
+HU-20 permite que un administrador modifique `nombre` y `correo` de una cuenta. No modifica `rol`, `hashContrasena`, `versionCredenciales` ni documentos de sesión. La escritura usa la cuenta identificada por la ruta y condiciona el cambio a sus valores de nombre y correo leídos previamente. El índice único vigente de `correo` sigue siendo la garantía final frente a duplicados. El cambio de nombre está permitido en desarrollo y producción; en desarrollo local el correo se puede actualizar directamente y de forma normalizada.
+
+El repositorio no contiene proveedor de envío ni almacenamiento/contrato de tokens de verificación de correo. Por ello, en producción no actualiza el correo activo ni persiste un correo pendiente: una solicitud que intente cambiarlo se rechaza sin modificar la cuenta. Antes de habilitarlo hace falta un remitente real y una implementación aprobada que mantenga activo el correo anterior hasta consumir un token aleatorio de un solo uso, caducable y asociado a la cuenta y dirección pendientes. La confirmación deberá volver a comprobar unicidad y consumir el token atómicamente.
+
 Si la respuesta de escritura se pierde o llega un `5xx`, una lectura posterior de perfil devuelve el estado observado en ese instante. No actúa como barrera frente a una actualización anterior que todavía esté en curso y pueda completarse después; el cliente puede necesitar repetir la lectura para reconciliar el estado.
 ## Consulta de partidos (HU-10)
 

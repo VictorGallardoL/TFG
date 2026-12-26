@@ -63,6 +63,33 @@ export async function conectarUsuarios({ uri, nombreBase }) {
           { projection: proyeccionUsuarioPublico },
         );
       },
+      async actualizarUsuarioCondicionalmente({ idUsuario, nombreAnterior, correoAnterior, nombre, correo }) {
+        const cambios = { nombre };
+        if (correo !== correoAnterior) cambios.correo = correo;
+
+        try {
+          return await usuarios.findOneAndUpdate(
+            { _id: new ObjectId(idUsuario), nombre: nombreAnterior, correo: correoAnterior },
+            { $set: cambios },
+            {
+              projection: proyeccionUsuarioPublico,
+              returnDocument: "after",
+              writeConcern: { w: 1 },
+            },
+          );
+        } catch (error) {
+          if (
+            error instanceof MongoServerError &&
+            error.code === 11000 &&
+            error.keyPattern?.correo === 1 &&
+            Object.keys(error.keyPattern).length === 1
+          ) {
+            throw new CorreoDuplicadoError();
+          }
+
+          throw error;
+        }
+      },
       buscarPerfilPorId(idUsuario) {
         return usuarios.findOne(
           { _id: idUsuario },

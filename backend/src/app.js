@@ -152,6 +152,18 @@ function validarDatosPerfil(datos) {
   return { nombre, correo, tieneContrasena: Object.hasOwn(datos, "contrasenaActual"), contrasenaActual: datos.contrasenaActual };
 }
 
+function validarDatosActualizacionUsuario(datos) {
+  if (!datos || typeof datos !== "object" || Array.isArray(datos)) return null;
+  const campos = Object.keys(datos);
+  if (campos.length !== 2 || !campos.includes("nombre") || !campos.includes("correo")
+    || typeof datos.nombre !== "string" || typeof datos.correo !== "string") return null;
+
+  const nombre = datos.nombre.trim();
+  const correo = normalizarCorreo(datos.correo);
+  if (!nombre || [...nombre].length > 100 || !esCorreoValido(correo)) return null;
+  return { nombre, correo };
+}
+
 function validarDatosCambioContrasena(datos) {
   if (!datos || typeof datos !== "object" || Array.isArray(datos)) return null;
 
@@ -271,10 +283,87 @@ function crearRutasUsuarios(autenticacion) {
     return respuesta.status(200).json(serializarUsuarioPublico(usuario));
   });
 
+  rutas.put("/:idUsuario",
+    (_peticion, respuesta, siguiente) => {
+      respuesta.set("Cache-Control", "no-store");
+      siguiente();
+    },
+    validarOrigenEscritura(autenticacion.configuracion),
+    crearMiddlewareSesion(autenticacion),
+    (peticion, respuesta, siguiente) => {
+      if (respuesta.locals.usuario.rol !== "ADMIN") {
+        return respuesta.status(403).json({ mensaje: "No tienes permiso para modificar usuarios." });
+      }
+      if (Object.keys(peticion.query ?? {}).length > 0) {
+        return respuesta.status(400).json({ mensaje: "La modificación no admite parámetros de consulta." });
+      }
+      return siguiente();
+    },
+    crearMiddlewareCsrf(autenticacion),
+    (peticion, respuesta, siguiente) => {
+      leerJson(peticion, respuesta, (error) => {
+        if (error?.status >= 400 && error.status < 500) {
+          return respuesta.status(400).json({ mensaje: "Envía un cuerpo JSON válido para modificar el usuario." });
+        }
+        return siguiente(error);
+      });
+    },
+    async (peticion, respuesta) => {
+      const { idUsuario } = peticion.params;
+      if (idUsuario.length !== 24 || !/^[a-f0-9]+$/i.test(idUsuario)) {
+        return respuesta.status(400).json({ mensaje: "El identificador del usuario no es válido." });
+      }
+      if (idUsuario.toLowerCase() === respuesta.locals.idUsuario.toString().toLowerCase()) {
+        return respuesta.status(403).json({ mensaje: "La modificación administrativa solo está disponible para otras cuentas." });
+      }
+      const datos = validarDatosActualizacionUsuario(peticion.body);
+      if (!datos) {
+        return respuesta.status(400).json({ mensaje: "Envía únicamente un nombre y un correo válidos." });
+      }
+
+      try {
+        const anterior = await autenticacion.usuarios.buscarUsuarioPublicoPorId(idUsuario);
+        if (!anterior) {
+          return respuesta.status(404).json({ mensaje: "No se encontró el usuario solicitado." });
+        }
+        if (datos.correo !== anterior.correo && !autenticacion.configuracion.desarrolloLocal) {
+          return respuesta.status(503).json({
+            codigo: "VERIFICACION_CORREO_NO_DISPONIBLE",
+            mensaje: "No se puede cambiar el correo en producción hasta disponer del envío de verificación. No se modificó el usuario.",
+          });
+        }
+
+        const actualizado = await autenticacion.usuarios.actualizarUsuarioCondicionalmente({
+          idUsuario,
+          nombreAnterior: anterior.nombre,
+          correoAnterior: anterior.correo,
+          nombre: datos.nombre,
+          correo: datos.correo,
+        });
+        if (!actualizado) {
+          const existe = await autenticacion.usuarios.buscarUsuarioPublicoPorId(idUsuario);
+          if (!existe) {
+            return respuesta.status(404).json({ mensaje: "No se encontró el usuario solicitado." });
+          }
+          return respuesta.status(409).json({ mensaje: "El usuario cambió mientras se editaba. Vuelve a consultar sus datos." });
+        }
+        return respuesta.status(200).json(serializarUsuarioPublico(actualizado));
+      } catch (error) {
+        if (error instanceof CorreoDuplicadoError) {
+          return respuesta.status(409).json({ mensaje: "No se pudo guardar ese correo. Revisa la dirección o utiliza otra." });
+        }
+        return respuesta.status(500).json({ mensaje: "No se pudo confirmar la modificación del usuario. Consulta sus datos antes de volver a intentarlo." });
+      }
+    },
+  );
+
   rutas.use((error, peticion, respuesta, siguiente) => {
     if (respuesta.headersSent) return siguiente(error);
     if (peticion.method === "POST") {
       return respuesta.status(500).json({ mensaje: mensajeCreacionError });
+    }
+    if (peticion.method === "PUT") {
+      return respuesta.status(500).json({ mensaje: "No se pudo confirmar la modificación del usuario. Consulta sus datos antes de volver a intentarlo." });
     }
     if (error instanceof URIError && error.status === 400) {
       return respuesta.status(400).json({ mensaje: "El identificador del usuario no es válido." });
@@ -304,7 +393,13 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
     }
     app.use("/api/v1/auth", crearRutasAutenticacion(autenticacion, leerJson));
 
-    app.use("/api/v1/usuarios", crearRutasUsuarios(autenticacion));
+    app.use("/api/v1/usuarios",
+      (_peticion, respuesta, siguiente) => {
+        respuesta.set("Cache-Control", "no-store");
+        siguiente();
+      },
+      crearRutasUsuarios(autenticacion),
+    );
 
     app.get(
       "/api/v1/perfil",
