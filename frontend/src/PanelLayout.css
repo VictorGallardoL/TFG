@@ -1,7 +1,9 @@
 
 .panel-layout {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
   min-height: 100dvh;
   background: #f8fafc;
 }
@@ -10,11 +12,14 @@
   position: sticky;
   top: 0;
   height: 100dvh;
-  background: #142638;
+  background: var(--bmvision-navy);
   color: #e5edf5;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px 15px;
+  min-width: 0;
   z-index: 31;
 }
 
@@ -33,7 +38,7 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: #1d92eb;
+  background: var(--bmvision-blue);
   color: #fff;
 }
 
@@ -48,9 +53,9 @@
   display: flex;
   align-items: center;
   gap: 13px;
-  min-height: 47px;
+  min-height: 48px;
   padding: 0 15px;
-  border-radius: 9px;
+  border-radius: var(--bmvision-radius-control);
   font-size: 14px;
   font-weight: 600;
   color: #bfccdb;
@@ -80,10 +85,21 @@
   min-width: 0;
 }
 
+.panel-main,
+.panel-pagina {
+  min-width: 0;
+}
+
+.panel-pagina :is(p, h2, h3, a, td, th, time) {
+  overflow-wrap: anywhere;
+}
+
 .panel-header {
   display: flex;
   align-items: center;
-  height: 76px;
+  gap: 10px;
+  min-width: 0;
+  min-height: 76px;
   padding: 0 36px;
   background: white;
   border-bottom: 1px solid #e5ebef;
@@ -99,12 +115,28 @@
   margin-left: auto;
   padding: 6px 12px;
   border: 1px solid #d5e0eb;
-  border-radius: 9px;
+  border-radius: var(--bmvision-radius-control);
   background: #fff;
   color: #182638;
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+}
+
+.panel-menu-movil,
+.panel-cerrar {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.panel-menu-movil:hover {
+  background: #edf4f8;
+}
+
+.panel-cerrar:hover {
+  background: #223b52;
 }
 
 .panel-cerrar-sesion svg {
@@ -126,7 +158,7 @@
 
 .panel-error-cierre {
   margin: 18px 36px 0;
-  padding: 12px 15px;
+  padding: var(--bmvision-message-padding);
   border: 1px solid #f4c7c7;
   border-radius: 9px;
   background: #fff4f4;
@@ -134,13 +166,15 @@
 }
 
 .panel-main {
-  padding: 36px;
+  padding: clamp(20px, 3vw, 36px);
 }
 
 .panel-pagina h1 {
   margin: 0 0 10px;
-  font-size: 30px;
+  font-size: clamp(25px, 3vw, 30px);
+  line-height: 1.2;
   letter-spacing: -1px;
+  overflow-wrap: anywhere;
 }
 
 .panel-pagina > p {
@@ -149,8 +183,8 @@
 
 .panel-tarjeta {
   margin-top: 30px;
-  padding: 30px;
-  border-radius: 14px;
+  padding: clamp(18px, 2.5vw, 30px);
+  border-radius: var(--bmvision-radius-card);
   border: 1px solid #e5ebef;
   background: #fff;
 }
@@ -178,6 +212,12 @@
 
 .panel-no-encontrada a {
   color: #1d92eb;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.panel-no-encontrada a:hover {
+  text-decoration: underline;
 }
 
 @media (max-width: 760px) {
@@ -191,6 +231,7 @@
     top: 0;
     bottom: 0;
     width: 260px;
+    max-width: min(260px, calc(100vw - 48px));
     visibility: hidden;
     transform: translateX(-100%);
     transition: transform 0.25s ease, visibility 0s linear 0.25s;
@@ -229,8 +270,7 @@
   }
 
   .panel-header {
-    gap: 10px;
-    height: 68px;
+    min-height: 68px;
     padding: 0 18px;
   }
 
@@ -239,7 +279,11 @@
   }
 
   .panel-main {
-    padding: 24px 18px;
+    padding: 22px 16px;
+  }
+
+  .panel-tarjeta {
+    margin-top: 22px;
   }
 }
 

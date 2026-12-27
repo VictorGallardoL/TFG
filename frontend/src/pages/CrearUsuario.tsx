@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ContextType, type FormEvent } from "react";
+import { ArrowLeft } from "lucide-react";
 import { Link, Navigate } from "react-router";
 import { validarRegistro } from "../../../shared/validacion-registro.mjs";
 import { CierreSesionContexto, obtenerIdSesionActual, plazoAutenticacion } from "../autenticacion";
@@ -147,7 +148,10 @@ function FormularioUsuario({ sesion }: { sesion: SesionPrivada }) {
   const bloqueado = estado !== "inicial" || seguridad !== "lista";
   return (
     <section className="panel-pagina crear-usuario" aria-labelledby="crear-usuario-titulo">
-      <Link to="/app/usuarios" className="crear-usuario-volver">Volver al listado de usuarios</Link>
+      <Link to="/app/usuarios" className="crear-usuario-volver">
+        <ArrowLeft size={18} aria-hidden="true" />
+        Volver al listado de usuarios
+      </Link>
       <h1 id="crear-usuario-titulo">Crear usuario</h1>
       {estado === "exito" ? (
         <div className="panel-tarjeta" role="status">
@@ -196,12 +200,16 @@ function FormularioUsuario({ sesion }: { sesion: SesionPrivada }) {
                   {errores[campo] && <p id={`crear-usuario-${campo}-error`} className="crear-usuario-error-campo">{errores[campo]}</p>}
                 </div>
               ))}
-              <button className="boton boton-principal" type="submit">
+            </fieldset>
+            <div className="crear-usuario-acciones">
+              <button className="boton boton-principal" type="submit" disabled={bloqueado}>
                 {estado === "enviando" ? "Creando usuario…" : "Crear usuario"}
               </button>
-            </fieldset>
+              <Link className="boton boton-secundario crear-usuario-cancelar" to="/app/usuarios">
+                {estado === "incierto" ? "Consultar listado de usuarios" : "Cancelar"}
+              </Link>
+            </div>
           </form>
-          <Link className="crear-usuario-volver" to="/app/usuarios">{estado === "incierto" ? "Consultar listado de usuarios" : "Cancelar"}</Link>
         </div>
       )}
     </section>

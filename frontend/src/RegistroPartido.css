@@ -22,6 +22,18 @@
   max-width: 900px;
 }
 
+.partidos-vacio h2,
+.partidos-vacio h3 {
+  margin: 0 0 8px;
+  color: #182638;
+  font-size: 19px;
+}
+
+.partidos-vacio p {
+  max-width: 52ch;
+  line-height: 1.55;
+}
+
 .partido-formulario-tarjeta {
   width: min(100%, 760px);
   padding: clamp(20px, 4vw, 32px);
@@ -75,10 +87,10 @@
 
 .partido-campo input {
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   padding: 9px 12px;
   border: 1px solid #8798a8;
-  border-radius: 9px;
+  border-radius: var(--bmvision-radius-control);
   background: #fff;
   color: #182638;
   font: inherit;
@@ -102,7 +114,7 @@
 .partido-error-campo,
 .partido-ayuda {
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -149,21 +161,26 @@
   min-height: 46px;
   padding: 10px 17px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--bmvision-radius-control);
   font: inherit;
   font-weight: 700;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.partidos-boton svg {
+  flex: 0 0 auto;
 }
 
 .partidos-boton-principal {
-  background: #116db4;
+  background: var(--bmvision-primary);
   color: #fff;
 }
 
 .partidos-boton-principal:hover:not(:disabled) {
-  background: #0e588f;
+  background: var(--bmvision-primary-hover);
 }
 
 .partidos-boton-secundario {
@@ -189,7 +206,7 @@
 
 .partido-mensaje {
   margin-bottom: 18px;
-  padding: 14px 16px;
+  padding: var(--bmvision-message-padding);
   border: 1px solid #f0c2c2;
   border-radius: 9px;
   background: #fff4f4;
@@ -198,7 +215,7 @@
 
 .partido-mensaje p {
   margin: 0;
-  line-height: 1.55;
+  line-height: var(--bmvision-message-leading);
 }
 
 .partido-mensaje a {
@@ -216,6 +233,7 @@
 .partido-confirmacion {
   width: min(100%, 760px);
   padding: clamp(22px, 4vw, 34px);
+  border-radius: var(--bmvision-radius-card);
 }
 
 .partido-confirmacion-icono {
@@ -263,5 +281,15 @@
   .partido-acciones {
     flex-direction: column-reverse;
     align-items: stretch;
+  }
+
+  .partido-formulario-tarjeta {
+    padding: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .partidos-boton {
+    transition: none;
   }
 }

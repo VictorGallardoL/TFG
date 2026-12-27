@@ -3,7 +3,8 @@
 }
 
 .gestion-usuarios-crear {
-  margin-bottom: 20px;
+  flex: 0 0 auto;
+  margin: 0;
 }
 
 .gestion-usuarios-encabezado {
@@ -16,6 +17,12 @@
 
 .gestion-usuarios .gestion-usuarios-encabezado h1 {
   margin: 0;
+}
+
+.gestion-usuarios-cabecera-info {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
 }
 
 .gestion-usuarios-encabezado > div:empty {
@@ -58,7 +65,7 @@
   min-height: 48px;
   padding: 0 6px 0 15px;
   border: 1px solid #cbd6df;
-  border-radius: 10px;
+  border-radius: var(--bmvision-radius-control);
   background: #fff;
   color: #567084;
 }
@@ -94,8 +101,8 @@
 .gestion-usuarios-busqueda-campo button {
   display: grid;
   flex: none;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   place-items: center;
   border: 0;
   border-radius: 7px;
@@ -119,12 +126,15 @@
 }
 
 .gestion-usuarios .gestion-usuarios-tabla-contenedor {
-  overflow: hidden;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 0;
 }
 
 .gestion-usuarios-tabla {
   width: 100%;
+  min-width: 500px;
   table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
@@ -132,8 +142,9 @@
 
 .gestion-usuarios-tabla th,
 .gestion-usuarios-tabla td {
-  padding: 16px 20px;
+  padding: 15px 18px;
   overflow-wrap: anywhere;
+  vertical-align: middle;
 }
 
 .gestion-usuarios-tabla thead {
@@ -201,6 +212,7 @@
 }
 
 .gestion-usuarios .gestion-usuarios-error {
+  padding: var(--bmvision-message-padding);
   border-color: #f4c7c7;
   background: #fff4f4;
 }
@@ -231,6 +243,17 @@
   color: #116db4;
 }
 
+.gestion-usuarios-vacio h2 {
+  margin: 0;
+  color: #182638;
+  font-size: 19px;
+}
+
+.gestion-usuarios-vacio p {
+  max-width: 52ch;
+  line-height: 1.55;
+}
+
 @media (max-width: 560px) {
   .gestion-usuarios-encabezado {
     flex-direction: column;
@@ -244,10 +267,27 @@
 
   .gestion-usuarios-tabla th,
   .gestion-usuarios-tabla td {
-    padding: 12px 9px;
+    padding: 12px 6px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .gestion-usuarios-tabla {
+    min-width: 0;
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .gestion-usuarios-tabla thead th:first-child {
+    width: 27%;
   }
 
   .gestion-usuarios-tabla thead th:last-child {
-    width: 76px;
+    width: 58px;
+  }
+
+  .gestion-usuarios-rol {
+    padding: 3px 4px;
+    font-size: 11px;
   }
 }
