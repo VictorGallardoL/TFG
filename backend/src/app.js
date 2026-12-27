@@ -357,6 +357,88 @@ function crearRutasUsuarios(autenticacion) {
     },
   );
 
+  rutas.delete("/:idUsuario",
+    (_peticion, respuesta, siguiente) => {
+      respuesta.set("Cache-Control", "no-store");
+      siguiente();
+    },
+    validarOrigenEscritura(autenticacion.configuracion),
+    crearMiddlewareSesion(autenticacion),
+    (peticion, respuesta, siguiente) => {
+      if (respuesta.locals.usuario.rol !== "ADMIN") {
+        return respuesta.status(403).json({
+          codigo: "ROL_INSUFICIENTE",
+          mensaje: "No tienes permiso para eliminar usuarios.",
+        });
+      }
+      if (Object.keys(peticion.query ?? {}).length > 0 || tieneDatosEnLectura(peticion)) {
+        return respuesta.status(400).json({
+          mensaje: "La eliminación no admite cuerpo ni parámetros de consulta.",
+        });
+      }
+      return siguiente();
+    },
+    crearMiddlewareCsrf(autenticacion),
+    async (peticion, respuesta) => {
+      const { idUsuario } = peticion.params;
+      if (idUsuario.length !== 24 || !/^[a-f0-9]+$/i.test(idUsuario)) {
+        return respuesta.status(400).json({ mensaje: "El identificador del usuario no es válido." });
+      }
+      if (idUsuario.toLowerCase() === respuesta.locals.idUsuario.toString().toLowerCase()) {
+        return respuesta.status(403).json({
+          codigo: "AUTO_BORRADO_NO_PERMITIDO",
+          mensaje: "No puedes eliminar la cuenta con la que has iniciado sesión.",
+        });
+      }
+
+      try {
+        const resultado = await autenticacion.usuarios.eliminarUsuarioAdministrativamente({
+          idUsuario,
+          idAdministrador: respuesta.locals.idUsuario,
+          idSesionAdministrador: respuesta.locals.idSesion,
+        });
+        if (resultado.tipo === "eliminado") return respuesta.status(204).end();
+        if (resultado.tipo === "noEncontrado") {
+          return respuesta.status(404).json({ mensaje: "No se encontró el usuario solicitado." });
+        }
+        if (resultado.tipo === "sesionNoValida") {
+          return respuesta.status(401).json({
+            codigo: "SESION_INVALIDA",
+            mensaje: "La sesión no es válida o ha caducado.",
+          });
+        }
+        if (resultado.tipo === "partidosAsociados") {
+          return respuesta.status(409).json({
+            codigo: "PARTIDOS_ASOCIADOS",
+            mensaje: "No se puede eliminar la cuenta porque tiene partidos asociados.",
+          });
+        }
+        if (resultado.tipo === "ultimoAdministrador") {
+          return respuesta.status(409).json({
+            codigo: "ULTIMO_ADMINISTRADOR",
+            mensaje: "No se puede eliminar la cuenta del último administrador.",
+          });
+        }
+        return respuesta.status(500).json({
+          codigo: "ERROR_INTERNO",
+          mensaje: "No se pudo confirmar la eliminación del usuario. El resultado podría ser incierto.",
+        });
+      } catch (error) {
+        if (error?.hasErrorLabel?.("TransientTransactionError")
+          && !error?.hasErrorLabel?.("UnknownTransactionCommitResult")) {
+          return respuesta.status(409).json({
+            codigo: "CONFLICTO_TRANSACCION",
+            mensaje: "La cuenta cambió durante la eliminación. Vuelve a consultar sus datos.",
+          });
+        }
+        return respuesta.status(500).json({
+          codigo: "ERROR_INTERNO",
+          mensaje: "No se pudo confirmar la eliminación del usuario. El resultado podría ser incierto.",
+        });
+      }
+    },
+  );
+
   rutas.use((error, peticion, respuesta, siguiente) => {
     if (respuesta.headersSent) return siguiente(error);
     if (peticion.method === "POST") {
@@ -364,6 +446,15 @@ function crearRutasUsuarios(autenticacion) {
     }
     if (peticion.method === "PUT") {
       return respuesta.status(500).json({ mensaje: "No se pudo confirmar la modificación del usuario. Consulta sus datos antes de volver a intentarlo." });
+    }
+    if (peticion.method === "DELETE") {
+      if (error instanceof URIError && error.status === 400) {
+        return respuesta.status(400).json({ mensaje: "El identificador del usuario no es válido." });
+      }
+      return respuesta.status(500).json({
+        codigo: "ERROR_INTERNO",
+        mensaje: "No se pudo confirmar la eliminación del usuario. El resultado podría ser incierto.",
+      });
     }
     if (error instanceof URIError && error.status === 400) {
       return respuesta.status(400).json({ mensaje: "El identificador del usuario no es válido." });
@@ -933,6 +1024,11 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
             idUsuario: respuesta.locals.idUsuario,
             fechaRegistro: new Date(),
           });
+          if (!partido) {
+            return respuesta.status(401).json({
+              mensaje: "La sesión no es válida o ha caducado.",
+            });
+          }
           return respuesta.status(201).json({
             id: partido._id.toString(),
             equipoLocal: datos.equipoLocal,

@@ -64,20 +64,22 @@ export async function iniciarModificacionUsuario({ produccion = false } = {}) {
   await mkdir(salida, { recursive: true });
   await mkdir(join(salida, "mongo"), { recursive: true });
 
-  const puerto = await puertoLocalLibre();
+  const uriReplicaSetHU21 = process.env.BMVISION_HU21_TEST_URI;
+  const puerto = uriReplicaSetHU21 ? null : await puertoLocalLibre();
   const ejecutable = process.env.BMVISION_HU20_MONGOD ?? (process.platform === "win32"
     ? join(process.env.ProgramFiles, "MongoDB", "Server", "8.0", "bin", "mongod.exe")
     : "mongod");
-  const hijo = spawn(ejecutable, [
+  const hijo = uriReplicaSetHU21 ? null : spawn(ejecutable, [
     "--bind_ip", host, "--port", String(puerto), "--dbpath", join(salida, "mongo"),
     "--logpath", join(salida, "mongod.log"),
   ], { windowsHide: true, stdio: "ignore" });
   const proceso = { hijo, error: null };
   const finMongo = new Promise((resolver) => {
+    if (!hijo) { resolver(); return; }
     hijo.once("exit", resolver);
     hijo.once("error", (error) => { proceso.error = error; resolver(); });
   });
-  const uri = `mongodb://${host}:${puerto}/?serverSelectionTimeoutMS=3000`;
+  const uri = uriReplicaSetHU21 ?? `mongodb://${host}:${puerto}/?serverSelectionTimeoutMS=3000`;
   const cliente = new MongoClient(uri, { connectTimeoutMS: 5000, socketTimeoutMS: 10000 });
   const base = cliente.db(nombreBase);
   const usuarios = base.collection("usuarios");
@@ -106,7 +108,7 @@ export async function iniciarModificacionUsuario({ produccion = false } = {}) {
     ]) {
       try { await accion(); } catch (error) { erroresCierre.push({ recurso, mensaje: error.message }); }
     }
-    if (hijo.exitCode === null && hijo.pid) hijo.kill();
+    if (hijo && hijo.exitCode === null && hijo.pid) hijo.kill();
     await finMongo;
     await writeFile(join(salida, "fixture-ui.json"), JSON.stringify({
       hu: "HU-20", ejecucion, nombreBase, entorno: produccion ? "produccion-politica" : "desarrollo-local",
@@ -128,10 +130,16 @@ export async function iniciarModificacionUsuario({ produccion = false } = {}) {
   }
 
   try {
-    await esperarMongo(puerto, proceso);
+    if (hijo) await esperarMongo(puerto, proceso);
     await cliente.connect();
-    const servidorMongo = await cliente.db("admin").command({ serverStatus: 1 });
-    assert.equal(servidorMongo.pid, hijo.pid, "El puerto no pertenece al MongoDB aislado de HU-20.");
+    if (hijo) {
+      const servidorMongo = await cliente.db("admin").command({ serverStatus: 1 });
+      assert.equal(servidorMongo.pid, hijo.pid, "El puerto no pertenece al MongoDB aislado de HU-20.");
+    } else {
+      const hello = await cliente.db("admin").command({ hello: 1 });
+      assert.equal(hello.setName, "bmvisionHU21", "HU-20 focal debe usar el replica set HU-21 autorizado.");
+      assert.equal(hello.isWritablePrimary, true);
+    }
     assert.deepEqual(await base.listCollections({}, { nameOnly: true }).toArray(), []);
     basePropia = true;
     repositorio = await conectarUsuarios({ uri, nombreBase });

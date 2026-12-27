@@ -110,6 +110,8 @@ Abre el frontend en `http://127.0.0.1:5173` para coincidir con `AUTH_ORIGEN`. Vi
 
 Configura `NODE_ENV=production` y `AUTH_ORIGEN` con el origen público HTTPS exacto. Proporciona la configuración de MongoDB desde el entorno de despliegue. Mantén el backend accesible solo en loopback. El proxy inmediato termina HTTPS, escucha en el origen público, sirve `frontend/dist` y reenvía `/api/v1` al backend desde loopback, sobrescribiendo `X-Forwarded-Proto` con el protocolo público. El backend confía en ese proxy de loopback para comprobar HTTPS. Configura las rutas del cliente, entre ellas `/login` y `/app`, para que sirvan la entrada del frontend al navegar directamente.
 
+La topología MongoDB de producción debe ser un replica set compatible con transacciones multi-documento. HU-21 usa transacciones explícitas para coordinar el borrado de cuenta/sesiones con la creación de partidos y sesiones y para serializar borrados administrativos. No se permite degradar estas operaciones a escrituras independientes.
+
 La compilación del frontend necesita las dependencias de desarrollo, aunque `NODE_ENV` ya esté configurado como `production`.
 
 ```powershell
@@ -141,3 +143,9 @@ Las siete tareas originales siguen pendientes y son un requisito previo al despl
 - [ ] Revisar la política de revocación y rotación de sesiones tras reautenticación.
 - [ ] Reforzar la limitación de intentos de reautenticación con un mecanismo coordinado entre instancias.
 Como mejora de registro separada, se podría validar la contraseña en el servidor con una lista local y actualizable de contraseñas comunes o comprometidas.
+
+### Eliminación administrativa de usuarios (HU-21)
+
+- `DELETE /api/v1/usuarios/{idUsuario}` elimina una cuenta distinta de la sesión ADMIN vigente solo si no tiene partidos asociados y no es el último administrador. Revoca sus sesiones dentro de la misma transacción; no elimina partidos ni otros datos en cascada.
+- Las transacciones actualizan una revisión operativa del documento de usuario. La creación de un partido y la creación de sesión actualizan la misma revisión dentro de sus transacciones, de modo que no puedan confirmar una escritura huérfana junto con el borrado. Los borrados administrativos también actualizan un documento común en `controlesSistema` antes de contar administradores, evitando write skew entre borrados concurrentes.
+- La interfaz exige confirmación accesible, impide envíos duplicados y descarta respuestas obsoletas de otra ruta, identidad o sesión. No reintenta automáticamente una operación cuyo resultado sea ambiguo.

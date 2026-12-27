@@ -184,3 +184,4 @@ test("P03 descarta cargas y escrituras obsoletas al navegar y cerrar sesión", a
     liberarGuardado();
     await page.unroute(rutaGuardar, retenerGuardado);
   }
+});
