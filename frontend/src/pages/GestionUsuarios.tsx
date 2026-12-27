@@ -123,25 +123,26 @@ function ListadoUsuarios({ sesion }: { sesion: SesionPrivada }) {
   return (
     <section className="panel-pagina gestion-usuarios" aria-labelledby="gestion-usuarios-titulo">
       <header className="gestion-usuarios-encabezado">
-        <h1 id="gestion-usuarios-titulo">Gestión de usuarios</h1>
-        <div role="status">
-          {usuarios && (
-            <p className="gestion-usuarios-contador">
-              {termino ? (
-                <>Mostrando <strong>{coincidencias?.length}</strong> de {usuarios.length} {usuarios.length === 1 ? "usuario" : "usuarios"}</>
-              ) : (
-                <><strong>{usuarios.length}</strong> {usuarios.length === 1 ? "usuario registrado" : "usuarios registrados"}</>
-              )}
-            </p>
-          )}
+        <div className="gestion-usuarios-cabecera-info">
+          <h1 id="gestion-usuarios-titulo">Gestión de usuarios</h1>
+          <div role="status">
+            {usuarios && (
+              <p className="gestion-usuarios-contador">
+                {termino ? (
+                  <>Mostrando <strong>{coincidencias?.length}</strong> de {usuarios.length} {usuarios.length === 1 ? "usuario" : "usuarios"}</>
+                ) : (
+                  <><strong>{usuarios.length}</strong> {usuarios.length === 1 ? "usuario registrado" : "usuarios registrados"}</>
+                )}
+              </p>
+            )}
+          </div>
         </div>
+        {!cerrandoSesion && (
+          <Link className="boton boton-principal gestion-usuarios-crear" to="/app/usuarios/nuevo">
+            Crear usuario
+          </Link>
+        )}
       </header>
-
-      {!cerrandoSesion && (
-        <Link className="boton boton-principal gestion-usuarios-crear" to="/app/usuarios/nuevo">
-          Crear usuario
-        </Link>
-      )}
 
       {!cerrandoSesion && consulta.tipo === "cargando" && (
         <div className="panel-tarjeta gestion-usuarios-mensaje" role="status">

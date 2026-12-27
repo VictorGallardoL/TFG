@@ -98,6 +98,7 @@
   color: #26384a;
   font-weight: 600;
   overflow-wrap: anywhere;
+  line-height: 1.5;
 }
 
 .detalle-usuario-no-encontrado {
@@ -107,12 +108,14 @@
 }
 
 .detalle-usuario .detalle-usuario-error {
+  padding: var(--bmvision-message-padding);
   border-color: #f4c7c7;
   background: #fff4f4;
 }
 
 .detalle-usuario .detalle-usuario-aviso {
   margin-top: 16px;
+  padding: var(--bmvision-message-padding);
   border-color: #e6d7a4;
   background: #fffaf0;
 }

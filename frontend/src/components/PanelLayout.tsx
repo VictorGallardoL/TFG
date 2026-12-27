@@ -1,5 +1,5 @@
 
-import { useContext, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   HandFist,
   House,
@@ -42,6 +42,8 @@ const enlaces = [
 
 export default function PanelLayout() {
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const menuMovil = useRef<HTMLButtonElement>(null);
+  const navegacionLateral = useRef<HTMLElement>(null);
   const cierreSesion = useContext(CierreSesionContexto);
   if (!cierreSesion) {
     throw new Error("El panel requiere el contexto de la ruta privada.");
@@ -49,7 +51,23 @@ export default function PanelLayout() {
   const cerrandoSesion = cierreSesion.estado === "enCurso";
   const enlacesVisibles = enlaces.filter(({ soloAdmin }) => !soloAdmin || cierreSesion.identidad.rol === "ADMIN");
 
-  const cerrarMenu = () => setMenuAbierto(false);
+  const cerrarMenu = () => {
+    setMenuAbierto(false);
+    requestAnimationFrame(() => menuMovil.current?.focus());
+  };
+
+  useEffect(() => {
+    if (!menuAbierto) return;
+    navegacionLateral.current?.querySelector<HTMLElement>(".panel-navegacion a")?.focus();
+    const manejarTecla = (evento: KeyboardEvent) => {
+      if (evento.key === "Escape") {
+        setMenuAbierto(false);
+        requestAnimationFrame(() => menuMovil.current?.focus());
+      }
+    };
+    document.addEventListener("keydown", manejarTecla);
+    return () => document.removeEventListener("keydown", manejarTecla);
+  }, [menuAbierto]);
 
   return (
     <div className="panel-layout">
@@ -62,6 +80,7 @@ export default function PanelLayout() {
       )}
 
       <aside
+        ref={navegacionLateral}
         id="panel-sidebar"
         className={`panel-sidebar ${
           menuAbierto ? "abierto" : ""
@@ -116,10 +135,11 @@ export default function PanelLayout() {
           <button
             type="button"
             className="panel-menu-movil"
-            aria-label="Abrir navegación"
+            ref={menuMovil}
+            aria-label={menuAbierto ? "Cerrar navegación" : "Abrir navegación"}
             aria-controls="panel-sidebar"
             aria-expanded={menuAbierto}
-            onClick={() => setMenuAbierto(true)}
+            onClick={() => menuAbierto ? cerrarMenu() : setMenuAbierto(true)}
           >
             <Menu size={24} />
           </button>

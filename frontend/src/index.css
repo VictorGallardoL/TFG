@@ -1,8 +1,21 @@
 
 :root {
+  --bmvision-navy: #142638;
+  --bmvision-ink: #182638;
+  --bmvision-blue: #1d92eb;
+  --bmvision-blue-dark: #116db4;
+  --bmvision-primary: #116db4;
+  --bmvision-primary-hover: #0e588f;
+  --bmvision-page: #f8fafc;
+  --bmvision-radius-control: 9px;
+  --bmvision-radius-card: 14px;
+  --bmvision-radius-message: 12px;
+  --bmvision-message-padding: 14px 16px;
+  --bmvision-message-leading: 1.55;
   font-family: "DM Sans", sans-serif;
-  color: #182638;
-  background: #f8fafc;
+  color: var(--bmvision-ink);
+  background: var(--bmvision-page);
+  font-synthesis: none;
 }
 
 * {
@@ -16,6 +29,43 @@ html {
 body {
   margin: 0;
   min-width: 320px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--bmvision-blue-dark);
+  outline-offset: 3px;
+}
+
+:where(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+}
+
+:where(.partido-mensaje, .detalle-partido-mensaje, .mis-partidos-aviso-eliminacion,
+  .gestion-usuarios-error, .detalle-usuario-error, .detalle-usuario-aviso,
+  .panel-error-cierre, .crear-usuario-error) {
+  padding: var(--bmvision-message-padding);
+  border-radius: var(--bmvision-radius-message);
+  line-height: var(--bmvision-message-leading);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 #root {

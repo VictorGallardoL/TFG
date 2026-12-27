@@ -243,7 +243,7 @@
   align-items: center;
   gap: 7px;
   color: #64748b;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -267,7 +267,7 @@
 
 .detalle-partido-mensaje {
   max-width: 680px;
-  padding: 22px;
+  padding: var(--bmvision-message-padding);
   border: 1px solid #e2e8ef;
   border-radius: 12px;
   background: #fff;
@@ -281,6 +281,7 @@
 
 .detalle-partido-mensaje p {
   margin: 0;
+  line-height: var(--bmvision-message-leading);
 }
 
 .detalle-partido-mensaje a {
@@ -354,7 +355,7 @@
   .detalle-partido-marcador small {
     max-width: 76px;
     text-align: center;
-    font-size: 10px;
+    font-size: 12px;
   }
 
   .detalle-partido-datos {

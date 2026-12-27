@@ -255,10 +255,10 @@
 
 .perfil-campo input {
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   padding: 9px 12px;
   border: 1px solid #8798a8;
-  border-radius: 9px;
+  border-radius: var(--bmvision-radius-control);
   background: #fff;
   color: #182638;
   font: inherit;
@@ -362,19 +362,19 @@
   min-height: 46px;
   padding: 10px 17px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--bmvision-radius-control);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 
 .perfil-boton-principal {
-  background: #116db4;
+  background: var(--bmvision-primary);
   color: #fff;
 }
 
 .perfil-boton-principal:hover:not(:disabled) {
-  background: #0e588f;
+  background: var(--bmvision-primary-hover);
 }
 
 .perfil-boton-principal:active:not(:disabled) {

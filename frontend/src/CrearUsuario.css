@@ -3,15 +3,22 @@
 }
 
 .crear-usuario-volver {
-  display: inline-block;
-  margin-block: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-block: 4px 12px;
   color: #15598a;
   text-underline-offset: 3px;
 }
 
+.crear-usuario-volver:hover {
+  text-decoration: underline;
+}
+
 .crear-usuario fieldset {
   min-width: 0;
-  margin: 20px 0;
+  margin: 20px 0 0;
   padding: 0;
   border: 0;
 }
@@ -35,10 +42,10 @@
 .crear-usuario-campo input {
   width: 100%;
   min-width: 0;
-  min-height: 46px;
+  min-height: 48px;
   padding: 10px 12px;
   border: 1px solid #8798a8;
-  border-radius: 9px;
+  border-radius: var(--bmvision-radius-control);
   color: #182638;
   background: #fff;
   font: inherit;
@@ -74,7 +81,7 @@
 
 .crear-usuario-error,
 .crear-usuario-seguridad {
-  padding: 14px;
+  padding: var(--bmvision-message-padding);
   border-radius: 9px;
   background: #fff4f4;
   color: #8d2929;
@@ -85,8 +92,39 @@
   cursor: pointer;
 }
 
+.crear-usuario button svg {
+  flex: 0 0 auto;
+}
+
+.crear-usuario-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.crear-usuario-acciones .boton {
+  min-width: 132px;
+}
+
+.crear-usuario-cancelar {
+  text-decoration: none;
+}
+
 .crear-usuario button:disabled,
 .crear-usuario fieldset:disabled button {
   cursor: not-allowed;
   opacity: 0.65;
+}
+
+@media (max-width: 560px) {
+  .crear-usuario-acciones {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .crear-usuario-acciones .boton {
+    width: 100%;
+  }
 }

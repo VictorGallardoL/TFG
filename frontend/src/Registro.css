@@ -21,7 +21,7 @@
   min-width: 0;
   padding: clamp(20px, 5vw, 36px);
   border: 1px solid #e0e8ed;
-  border-radius: 17px;
+  border-radius: var(--bmvision-radius-card);
   background: #fff;
   box-shadow: 0 12px 32px rgb(24 38 56 / 8%);
 }
@@ -84,10 +84,10 @@
 
 .registro-control input {
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   padding: 8px 12px;
   border: 1px solid #8798a8;
-  border-radius: 9px;
+  border-radius: var(--bmvision-radius-control);
   background: #fff;
   color: inherit;
   font: inherit;
@@ -143,12 +143,12 @@
   min-height: 53px;
   margin-top: 6px;
   border: 0;
-  background: #116db4;
+  background: var(--bmvision-primary);
   font-size: 15px;
 }
 
 .registro-tarjeta .registro-enviar:hover {
-  background: #0e588f;
+  background: var(--bmvision-primary-hover);
 }
 
 .registro-tarjeta .registro-enviar:disabled {
