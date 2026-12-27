@@ -47,10 +47,11 @@ export default function EditarUsuario() {
 
   useEffect(() => {
     if (!sesion || sesion.estado === "enCurso") return;
+    const sesionActual = sesion;
     const controlador = new AbortController();
     const signal = AbortSignal.any([controlador.signal, AbortSignal.timeout(plazoAutenticacion)]);
-    const idSesion = sesion.identidad.id;
-    const version = sesion.version;
+    const idSesion = sesionActual.identidad.id;
+    const version = sesionActual.version;
     const claveSolicitud = `${idSesion}/${version}/${idUsuario.toLowerCase()}`;
     activo.current = true;
     setEstado("cargando");
@@ -58,7 +59,7 @@ export default function EditarUsuario() {
     setToken(null);
     setCargadoPara(null);
     solicitud.current = controlador;
-    const retirar = sesion.registrarPreparadorCierreSesion(() => {
+    const retirar = sesionActual.registrarPreparadorCierreSesion(() => {
       activo.current = false;
       controlador.abort();
       setCampos({ nombre: "", correo: "" });
@@ -82,7 +83,7 @@ export default function EditarUsuario() {
         if (respuestaUsuario.status === 404) { setEstado("noEncontrado"); return; }
         if (respuestaUsuario.status === 400) { setEstado("error"); setMensaje("El identificador del usuario no es válido."); return; }
         if (respuestaUsuario.status === 401 || respuestaUsuario.status === 403 || respuestaCsrf.status === 401 || respuestaCsrf.status === 403) {
-          sesion.revalidarSesion(version);
+          sesionActual.revalidarSesion(version);
           setEstado("error");
           setMensaje("No se pudo autorizar la edición. Comprueba tu sesión y vuelve a intentarlo.");
           return;

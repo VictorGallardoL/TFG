@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-export async function conectarSesiones(base) {
+export async function conectarSesiones(base, coordinacion = {}) {
   const sesiones = base.collection("sesiones");
   await sesiones.createIndexes([
     { key: { hashToken: 1 }, unique: true },
@@ -14,10 +14,25 @@ export async function conectarSesiones(base) {
         throw new TypeError("La versión de credenciales de la sesión no es válida.");
       }
 
-      await sesiones.insertOne(
-        { idUsuario, hashToken, fechaCreacion, fechaExpiracion, versionCredenciales: versionPersistida },
-        { forceServerObjectId: true },
-      );
+      if (typeof coordinacion.ejecutarTransaccion !== "function"
+        || typeof coordinacion.incrementarRevisionOperaciones !== "function") {
+        throw new Error("La creación de sesiones requiere coordinación transaccional de cuenta.");
+      }
+
+      return coordinacion.ejecutarTransaccion(async (session) => {
+        const cuentaVigente = await coordinacion.incrementarRevisionOperaciones(
+          idUsuario,
+          session,
+          versionPersistida,
+        );
+        if (!cuentaVigente) return false;
+
+        await sesiones.insertOne(
+          { idUsuario, hashToken, fechaCreacion, fechaExpiracion, versionCredenciales: versionPersistida },
+          { forceServerObjectId: true, session },
+        );
+        return true;
+      });
     },
     buscarSesionVigente({ hashToken, ahora }) {
       return sesiones.findOne(

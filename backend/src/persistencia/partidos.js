@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 
-export async function conectarPartidos(base) {
+export async function conectarPartidos(base, coordinacion = {}) {
   const partidos = base.collection("partidos");
   await partidos.createIndex({ idUsuario: 1, fecha: -1, _id: -1 });
 
@@ -81,6 +81,11 @@ export async function conectarPartidos(base) {
       ubicacion,
       marcador,
     }) {
+      if (typeof coordinacion.ejecutarTransaccion !== "function"
+        || typeof coordinacion.incrementarRevisionOperaciones !== "function") {
+        throw new Error("La creación de partidos requiere coordinación transaccional de cuenta.");
+      }
+
       const partido = {
         _id: new ObjectId(),
         idUsuario,
@@ -93,12 +98,17 @@ export async function conectarPartidos(base) {
       if (ubicacion !== undefined) partido.ubicacion = ubicacion;
       if (marcador !== undefined) partido.marcador = marcador;
 
-      await partidos.insertOne(partido, {
-        forceServerObjectId: true,
-        writeConcern: { w: "majority" },
-      });
+      return coordinacion.ejecutarTransaccion(async (session) => {
+        const cuentaExiste = await coordinacion.incrementarRevisionOperaciones(idUsuario, session);
+        if (!cuentaExiste) return null;
 
-      return partido;
+        await partidos.insertOne(partido, {
+          forceServerObjectId: true,
+          session,
+        });
+
+        return partido;
+      });
     },
   };
 }

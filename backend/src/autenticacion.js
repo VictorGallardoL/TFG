@@ -240,13 +240,16 @@ export function crearRutasAutenticacion(autenticacion, leerJson) {
       .setExpirationTime(exp)
       .sign(configuracion.claveFirma);
     const hashToken = calcularHashToken(token);
-    await sesiones.crearSesion({
+    const sesionCreada = await sesiones.crearSesion({
       idUsuario: usuario._id,
       hashToken,
       versionCredenciales,
       fechaCreacion,
       fechaExpiracion,
     });
+    if (sesionCreada === false) {
+      return respuesta.status(401).json({ mensaje: mensajeCredenciales });
+    }
 
     let usuarioConfirmado;
     try {

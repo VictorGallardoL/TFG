@@ -330,3 +330,23 @@ MongoDB elimina un único documento mediante una sola operación filtrada conjun
 La interfaz presenta **Eliminar partido** en el detalle. Antes de enviar la petición muestra un diálogo con los dos equipos y advierte que la acción es permanente; cancelar no modifica datos. Solo la confirmación expresa envía `DELETE`, y la interfaz impide envíos duplicados. Tras `204`, vuelve a "Mis partidos", que consulta su listado actualizado, y anuncia la confirmación de forma accesible.
 
 Ante timeout, error de transporte o respuesta ambigua, el cliente no reenvía automáticamente `DELETE` y consulta `GET /api/v1/partidos/{idPartido}` para reconciliar el estado observado. Un `200` indica que el partido sigue disponible en el momento de la consulta, sin garantizar que la eliminación anterior haya terminado. Un `404` con sesión válida indica que el partido ya no está disponible, sin atribuir necesariamente su desaparición a esa petición. Si la consulta no puede confirmar el estado, el cliente conserva la incertidumbre. Las respuestas obsoletas de otra cuenta o partido se descartan y se ocultan los datos privados al iniciar el cierre de sesión.
+
+## Eliminación de usuarios (HU-21)
+
+### `DELETE /api/v1/usuarios/{idUsuario}`
+
+Ruta privada exclusiva de un `ADMIN` vigente. El identificador debe tener exactamente 24 caracteres hexadecimales. No acepta cuerpo ni parámetros de consulta. La cuenta objetivo no puede ser la cuenta de la sesión autenticada. La operación requiere origen/transporte permitidos, controles vigentes de `Sec-Fetch-Site` y `X-CSRF-Token` ligado a la sesión. Todas las respuestas, incluidos los rechazos de middleware, llevan `Cache-Control: no-store`.
+
+La cuenta solo se elimina si no tiene partidos asociados y, si tiene rol `ADMIN`, si queda al menos otro administrador. MongoDB ejecuta una transacción que revalida esas condiciones, elimina la cuenta y revoca todas sus sesiones. La transacción actualiza el documento de coordinación compartido de borrados administrativos y una revisión del documento de usuario. La creación de partidos y sesiones participa en la misma coordinación por cuenta, evitando huérfanos o nuevas sesiones frente a un borrado concurrente. No hay eliminación en cascada de partidos.
+
+| Estado | Resultado |
+|---|---|
+| `204 No Content` | Cuenta eliminada y sesiones revocadas; respuesta sin cuerpo. |
+| `400 Bad Request` | ID inválido, cuerpo presente o parámetros de consulta no admitidos. |
+| `401 Unauthorized` | Sesión ausente, inválida, revocada o caducada. |
+| `403 Forbidden` | Rol vigente distinto de `ADMIN`, auto-borrado o rechazo de origen, transporte, `Sec-Fetch-Site` o CSRF. |
+| `404 Not Found` | Cuenta inexistente. |
+| `409 Conflict` | La cuenta tiene partidos (`PARTIDOS_ASOCIADOS`), es el último administrador (`ULTIMO_ADMINISTRADOR`) o una condición concurrente impidió confirmar la operación (`CONFLICTO_TRANSACCION`). No se borra parcialmente la cuenta. |
+| `500 Internal Server Error` | Error genérico; si se pierde la confirmación, el resultado puede ser incierto. El cliente no reenvía automáticamente el borrado. |
+
+Los errores usan `{"codigo":"<codigo>","mensaje":"<mensaje>"}` cuando se necesita distinguir el conflicto; los errores genéricos mantienen `{"mensaje":"<mensaje>"}`. La API requiere una topología MongoDB con transacciones multi-documento, sin alternativa no transaccional.

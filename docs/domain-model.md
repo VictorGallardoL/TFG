@@ -52,6 +52,14 @@ HU-20 permite que un administrador modifique `nombre` y `correo` de una cuenta. 
 El repositorio no contiene proveedor de envío ni almacenamiento/contrato de tokens de verificación de correo. Por ello, en producción no actualiza el correo activo ni persiste un correo pendiente: una solicitud que intente cambiarlo se rechaza sin modificar la cuenta. Antes de habilitarlo hace falta un remitente real y una implementación aprobada que mantenga activo el correo anterior hasta consumir un token aleatorio de un solo uso, caducable y asociado a la cuenta y dirección pendientes. La confirmación deberá volver a comprobar unicidad y consumir el token atómicamente.
 
 Si la respuesta de escritura se pierde o llega un `5xx`, una lectura posterior de perfil devuelve el estado observado en ese instante. No actúa como barrera frente a una actualización anterior que todavía esté en curso y pueda completarse después; el cliente puede necesitar repetir la lectura para reconciliar el estado.
+
+## Eliminación administrativa de usuario (HU-21)
+
+Los documentos de usuario pueden incluir `revisionOperacionesHU21`, un contador interno incrementado dentro de transacciones que crean partidos o sesiones. El borrado actualiza ese mismo documento antes de revalidar el objetivo y comprobar partidos; las escrituras concurrentes sobre la cuenta quedan serializadas por el conflicto de escritura de MongoDB. El campo no forma parte de respuestas públicas.
+
+La colección `controlesSistema` contiene el documento coordinador `_id: "hu21-borrado-usuarios"` con una revisión incrementada por cada transacción de borrado administrativo. Esta escritura común serializa el conteo de administradores y evita que dos transacciones distintas borren en conjunto al último administrador. La transacción elimina el documento de usuario y todos los documentos de `sesiones` con su `idUsuario`, únicamente si no existe ningún partido asociado y sigue quedando al menos otro `ADMIN` cuando el objetivo tiene ese rol.
+
+La aplicación requiere un replica set MongoDB con transacciones multi-documento tanto en pruebas como en cualquier despliegue futuro. No se usa fallback sin transacciones. Los partidos asociados bloquean el borrado; HU-21 no los elimina en cascada.
 ## Consulta de partidos (HU-10)
 
 HU-10 reutiliza los documentos de la colección `partidos` creados en HU-11; no añade atributos ni cambia la forma almacenada. La consulta limita los resultados directamente por el `idUsuario` obtenido de la sesión autenticada, también para administradores, y proyecta solo los campos necesarios para el listado. La API expone `_id` como `id`, pero no expone `idUsuario`, `fechaRegistro` ni otros atributos internos en esta respuesta.
