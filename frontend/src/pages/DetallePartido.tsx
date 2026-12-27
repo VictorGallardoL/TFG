@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft, CalendarDays, MapPin, Pencil, Shield, Trash2, TriangleAlert } from "lucide-react";
+import SeccionVideoPartido from "../components/SeccionVideoPartido";
 import {
   CierreSesionContexto,
   guardarIdSesionActual,
@@ -639,6 +640,7 @@ export default function DetallePartido() {
               </div>
             )}
           </dl>
+          <SeccionVideoPartido key={`${idPartido}:${cuentaConfirmada ?? ""}`} />
         </article>
       )}
 
