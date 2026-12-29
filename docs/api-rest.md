@@ -325,7 +325,7 @@ Todas las respuestas, incluidos los rechazos de middleware y errores, llevan `Ca
 | `404 Not Found` | Partido inexistente o perteneciente a otra cuenta; ambos casos tienen la misma respuesta. |
 | `500 Internal Server Error` | Error interno genérico, sin detalles de persistencia. La confirmación de la escritura puede haberse perdido y el resultado ser incierto. |
 
-MongoDB elimina un único documento mediante una sola operación filtrada conjuntamente por `_id` e `idUsuario` de la sesión. No se añaden índices, campos ni colecciones, ni se eliminan datos relacionados en cascada.
+MongoDB elimina el partido y los análisis referenciados por su `partidoId` dentro de una transacción multi-documento. El partido se filtra por `_id` e `idUsuario` de la sesión; la purga se filtra por `partidoId` para asegurar que tampoco quede un documento asociado mal formado con propietario copiado inconsistente. Una transacción fallida no confirma ninguna de las dos operaciones y no existe fallback no transaccional. La respuesta REST conserva `204` y `404`; esta operación requiere MongoDB replica set. HU-21 sigue bloqueando el borrado de usuarios con partidos asociados.
 
 La interfaz presenta **Eliminar partido** en el detalle. Antes de enviar la petición muestra un diálogo con los dos equipos y advierte que la acción es permanente; cancelar no modifica datos. Solo la confirmación expresa envía `DELETE`, y la interfaz impide envíos duplicados. Tras `204`, vuelve a "Mis partidos", que consulta su listado actualizado, y anuncia la confirmación de forma accesible.
 
@@ -350,3 +350,25 @@ La cuenta solo se elimina si no tiene partidos asociados y, si tiene rol `ADMIN`
 | `500 Internal Server Error` | Error genérico; si se pierde la confirmación, el resultado puede ser incierto. El cliente no reenvía automáticamente el borrado. |
 
 Los errores usan `{"codigo":"<codigo>","mensaje":"<mensaje>"}` cuando se necesita distinguir el conflicto; los errores genéricos mantienen `{"mensaje":"<mensaje>"}`. La API requiere una topología MongoDB con transacciones multi-documento, sin alternativa no transaccional.
+
+## Consulta de estadísticas de partido (HU-27)
+
+### `GET /api/v1/partidos/{idPartido}/estadisticas`
+
+Ruta privada de solo lectura. El ID debe contener exactamente 24 caracteres hexadecimales. La API obtiene el propietario exclusivamente de la sesión y comprueba el partido por `_id` e `idUsuario`, también para ADMIN. Partido inexistente y ajeno responden con el mismo `404`. No acepta cuerpo ni parámetros de consulta y no requiere CSRF; conserva las comprobaciones vigentes de sesión, origen de lectura, transporte y versión de credenciales. Todas las respuestas, incluidos errores y rechazos de middleware, llevan `Cache-Control: no-store`.
+
+Si existe una revisión publicada completa, se devuelve la de mayor `revision`. La respuesta `200` contiene `partidoId`, nombres actuales de ambos equipos, `estado: "completo"`, `revision` y seis conteos enteros seguros no negativos bajo `estadisticas.local` y `estadisticas.visitante`: `lanzamientos`, `golesDetectados` y `pases`. Si no existe análisis publicado para el partido propio, devuelve `200` con `estado: "sin_resultados"` y `estadisticas: null`; no se infieren ceros. Los errores usan `{"mensaje":"<mensaje>"}`.
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | Partido propio con el resumen publicado más reciente, o con `sin_resultados` si no existe. |
+| `400 Bad Request` | ID inválido, cuerpo presente o parámetros no admitidos. |
+| `401 Unauthorized` / `403 Forbidden` | Se mantienen los estados de sesión y las comprobaciones de origen/transporte de los middlewares existentes. |
+| `404 Not Found` | Partido inexistente o perteneciente a otra cuenta; misma respuesta. |
+| `500 Internal Server Error` | Error interno genérico, sin detalles de persistencia. |
+
+Los goles detectados son un agregado del análisis y no modifican ni sustituyen el marcador registrado manualmente en el documento de partido.
+
+### Integridad al borrar un partido
+
+HU-14 elimina el partido y los documentos asociados en `analisisPartidos` dentro de una misma transacción multi-documento. El partido se filtra por ID y propietario de la sesión; la purga se filtra por `partidoId` y limpia todas sus revisiones, incluso si algún documento tiene un propietario copiado inconsistente. Si la transacción falla, no se confirma ningún borrado y no existe fallback no transaccional. La respuesta REST conserva `204` para el borrado confirmado y `404` para partido inexistente/ajeno. Esta operación requiere MongoDB replica set; no se cambia la política HU-21 de impedir la eliminación de usuarios con partidos asociados.

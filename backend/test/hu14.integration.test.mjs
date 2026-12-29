@@ -7,7 +7,6 @@ import { after, before, test } from "node:test";
 import { MongoClient, ObjectId } from "mongodb";
 import { crearApp } from "../src/app.js";
 import { leerConfiguracionAutenticacion } from "../src/configuracion-autenticacion.js";
-import { conectarPartidos } from "../src/persistencia/partidos.js";
 import { conectarUsuarios } from "../src/persistencia/usuarios.js";
 
 const host = "127.0.0.1";
@@ -150,7 +149,7 @@ before(async () => {
   owned = true;
   repo = await conectarUsuarios({ uri, nombreBase: dbName });
   sesiones = await repo.conectarSesiones();
-  partidos = await conectarPartidos(db);
+  partidos = await repo.conectarPartidos();
 });
 
 after(async () => {
@@ -167,6 +166,21 @@ test("HU14-01 elimina un partido propio, confirma 204 y persiste la ausencia", a
   const url = await startServer();
   const owner = await account();
   const partido = await insertParty(owner);
+  const analisis = db.collection("analisisPartidos");
+  await analisis.insertMany([1, 2].map((revision) => ({
+    _id: new ObjectId(),
+    partidoId: partido._id,
+    idUsuario: owner.idUsuario,
+    revision,
+    estado: "completo",
+    schemaVersion: 1,
+    motor: { pipeline: "test-hu14", versionPipeline: "1", modelo: "fixture", versionModelo: "1", versionOpenCV: "4.x" },
+    procesadoEn: new Date(`2026-03-10T10:0${revision}:00.000Z`),
+    estadisticas: {
+      local: { lanzamientos: revision, golesDetectados: 0, pases: 1 },
+      visitante: { lanzamientos: 0, golesDetectados: 0, pases: 1 },
+    },
+  })));
   resetDeleteCalls();
 
   const result = await send(url, "DELETE", partido._id.toString(), { account: owner });
@@ -176,6 +190,7 @@ test("HU14-01 elimina un partido propio, confirma 204 y persiste la ausencia", a
   assert.equal(deleteCalls.length, 1, "el endpoint invoca una sola operación de persistencia");
   assert.deepEqual(deleteCalls[0], { idPartido: partido._id.toString(), idUsuario: owner.idUsuario });
   assert.equal(await getParty(partido._id), null);
+  assert.equal(await analisis.countDocuments({ partidoId: partido._id }), 0, "HU-14 purga todas las revisiones en la misma operación de borrado");
 
   const detail = await send(url, "GET", partido._id.toString(), { account: owner });
   assert.equal(detail.status, 404);

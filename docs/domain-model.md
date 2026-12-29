@@ -99,4 +99,14 @@ La política de escritura es *last write wins*. No se almacena versión ni se de
 
 ## Eliminación de partido (HU-14)
 
-La eliminación retira un único documento de la colección `partidos` mediante una operación MongoDB filtrada por `_id` e `idUsuario` de la sesión autenticada. El identificador del propietario no procede del cliente; la misma restricción se aplica a administradores. Un partido inexistente y uno ajeno producen el mismo `404`. La operación no introduce índices, campos ni colecciones. No hay entidades relacionadas persistidas que deban eliminarse en cascada para esta historia.
+La eliminación retira el partido propio y sus análisis asociados en una transacción MongoDB. El partido se filtra por `_id` e `idUsuario` autenticado; los análisis se purgan por `partidoId` dentro de la misma sesión, sin fallback no atómico. La API sigue ocultando partido ajeno e inexistente con el mismo `404`. HU-21 mantiene intacta la regla de que una cuenta con partidos no se puede eliminar.
+
+## Análisis de partido (HU-27)
+
+Los resúmenes publicados viven en la colección independiente `analisisPartidos`; los documentos no se editan una vez publicados. Cada documento contiene `_id` (ObjectId), `partidoId` (ObjectId de `partidos._id`), `idUsuario` (ObjectId propietario copiado del partido), `revision` (entero positivo), `estado: "completo"`, `schemaVersion: 1`, `motor` (`pipeline`, `versionPipeline`, `modelo`, `versionModelo`, `versionOpenCV`), `procesadoEn` (BSON Date) y `estadisticas` con objetos `local` y `visitante`, cada uno con `lanzamientos`, `golesDetectados` y `pases` como enteros seguros no negativos. El índice único es `{ partidoId: 1, idUsuario: 1, revision: 1 }`.
+
+La consulta selecciona la mayor revisión completa del partido propio. Si no existe, la API expresa `sin_resultados`; ausencia no equivale a cero. El marcador manual opcional permanece en `partidos.marcador` y no se sincroniza con los goles detectados.
+
+Al borrar un partido, HU-14 elimina sus documentos de análisis referenciados por `partidoId` en la misma transacción MongoDB. El partido se filtra por ID y propietario; la purga abarca todas las revisiones que referencian ese partido, incluso ante un propietario copiado inconsistente. Una transacción fallida no confirma borrados parciales ni recurre a operaciones independientes. La aplicación ya requiere un replica set MongoDB con transacciones multi-documento. HU-21 conserva sin cambios su regla de que una cuenta con partidos asociados no se puede eliminar.
+
+La futura publicación de revisiones queda fuera de HU-27. Antes de habilitarla, debe coordinar en una transacción una escritura del documento del partido y la inserción inmutable del análisis, de modo que la publicación y el borrado compitan sobre el documento del partido y no quede una revisión asociada a un partido eliminado. No se añade ahora el campo `revisionAnalisis`.

@@ -90,6 +90,23 @@ function validarFechaPartido(fecha) {
   return dia >= 1 && dia <= diasPorMes[mes - 1];
 }
 
+function objetoExacto(datos, claves) {
+  return datos !== null
+    && typeof datos === "object"
+    && !Array.isArray(datos)
+    && Object.keys(datos).length === claves.length
+    && claves.every((clave) => Object.hasOwn(datos, clave));
+}
+
+function estadisticasPublicadasValidas(estadisticas) {
+  if (!objetoExacto(estadisticas, ["local", "visitante"])) return false;
+  const metricas = ["lanzamientos", "golesDetectados", "pases"];
+  return [estadisticas.local, estadisticas.visitante].every((equipo) => (
+    objetoExacto(equipo, metricas)
+      && metricas.every((metrica) => Number.isSafeInteger(equipo[metrica]) && equipo[metrica] >= 0)
+  ));
+}
+
 function validarDatosPartido(datos) {
   if (!datos || typeof datos !== "object" || Array.isArray(datos)) return null;
 
@@ -561,6 +578,69 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
           } catch {
             return respuesta.status(500).json({ mensaje: "No se pudo consultar el listado de partidos. Inténtalo de nuevo." });
           }
+        },
+      );
+
+      app.get(
+        "/api/v1/partidos/:idPartido/estadisticas",
+        (_peticion, respuesta, siguiente) => {
+          respuesta.set("Cache-Control", "no-store");
+          siguiente();
+        },
+        exigirSesion,
+        async (peticion, respuesta) => {
+          const tieneCuerpo = Number(peticion.get("Content-Length") ?? 0) > 0
+            || peticion.get("Transfer-Encoding") !== undefined
+            || peticion.body !== undefined;
+          if (Object.keys(peticion.query ?? {}).length > 0 || tieneCuerpo) {
+            return respuesta.status(400).json({ mensaje: "La consulta no admite parametros ni cuerpo." });
+          }
+
+          const { idPartido } = peticion.params;
+          if (!/^[a-f\d]{24}$/i.test(idPartido)) {
+            return respuesta.status(400).json({ mensaje: "El identificador del partido no es valido." });
+          }
+
+          try {
+            const idUsuario = respuesta.locals.idUsuario;
+            const partido = await partidos.buscarPartidoPorIdYUsuario(idPartido, idUsuario);
+            if (!partido) {
+              return respuesta.status(404).json({ mensaje: "No se encontro el partido solicitado." });
+            }
+
+            const analisis = await partidos.buscarAnalisisPublicadoMasReciente(idPartido, idUsuario);
+            if (!analisis) {
+              return respuesta.status(200).json({
+                partidoId: partido._id.toString(),
+                equipoLocal: partido.equipoLocal,
+                equipoVisitante: partido.equipoVisitante,
+                estado: "sin_resultados",
+                estadisticas: null,
+              });
+            }
+
+            if (analisis.estado !== "completo"
+              || !Number.isSafeInteger(analisis.revision) || analisis.revision < 1
+              || !estadisticasPublicadasValidas(analisis.estadisticas)) {
+              throw new Error("El documento de analisis publicado no es valido.");
+            }
+
+            return respuesta.status(200).json({
+              partidoId: partido._id.toString(),
+              equipoLocal: partido.equipoLocal,
+              equipoVisitante: partido.equipoVisitante,
+              estado: "completo",
+              revision: analisis.revision,
+              estadisticas: analisis.estadisticas,
+            });
+          } catch {
+            return respuesta.status(500).json({ mensaje: "No se pudieron consultar las estadisticas del partido. Intentalo de nuevo." });
+          }
+        },
+        (error, _peticion, respuesta, siguiente) => {
+          if (respuesta.headersSent) return siguiente(error);
+          respuesta.set("Cache-Control", "no-store");
+          return respuesta.status(500).json({ mensaje: "No se pudieron consultar las estadisticas del partido. Intentalo de nuevo." });
         },
       );
 

@@ -1,7 +1,13 @@
 import { ObjectId } from "mongodb";
+import { conectarAnalisisPartidos } from "./analisis-partidos.js";
 
 export async function conectarPartidos(base, coordinacion = {}) {
   const partidos = base.collection("partidos");
+  let analisisPartidosPromesa;
+  const obtenerAnalisisPartidos = () => {
+    analisisPartidosPromesa ??= conectarAnalisisPartidos(base);
+    return analisisPartidosPromesa;
+  };
   await partidos.createIndex({ idUsuario: 1, fecha: -1, _id: -1 });
 
   return {
@@ -37,8 +43,35 @@ export async function conectarPartidos(base, coordinacion = {}) {
         },
       );
     },
-    eliminarPartidoPorIdYUsuario(idPartido, idUsuario) {
-      return partidos.deleteOne({ _id: new ObjectId(idPartido), idUsuario });
+    async eliminarPartidoPorIdYUsuario(idPartido, idUsuario) {
+      if (typeof coordinacion.ejecutarTransaccion !== "function") {
+        throw new Error("La eliminación de partidos requiere una transacción MongoDB.");
+      }
+
+      const _id = new ObjectId(idPartido);
+      const analisisPartidos = await obtenerAnalisisPartidos();
+      return coordinacion.ejecutarTransaccion(async (session) => {
+        const resultadoPartido = await partidos.deleteOne(
+          { _id, idUsuario },
+          { session },
+        );
+        if (resultadoPartido.deletedCount !== 1) {
+          return { deletedCount: 0, analisisDeletedCount: 0 };
+        }
+
+        const resultadoAnalisis = await analisisPartidos.eliminarAnalisisPorPartido(
+          idPartido,
+          session,
+        );
+        return {
+          deletedCount: 1,
+          analisisDeletedCount: resultadoAnalisis.deletedCount,
+        };
+      });
+    },
+    async buscarAnalisisPublicadoMasReciente(idPartido, idUsuario) {
+      const analisisPartidos = await obtenerAnalisisPartidos();
+      return analisisPartidos.buscarAnalisisPublicadoMasReciente(idPartido, idUsuario);
     },
     actualizarPartidoPorIdYUsuario(idPartido, idUsuario, datos) {
       const $set = {
