@@ -149,3 +149,9 @@ Como mejora de registro separada, se podría validar la contraseña en el servid
 - `DELETE /api/v1/usuarios/{idUsuario}` elimina una cuenta distinta de la sesión ADMIN vigente solo si no tiene partidos asociados y no es el último administrador. Revoca sus sesiones dentro de la misma transacción; no elimina partidos ni otros datos en cascada.
 - Las transacciones actualizan una revisión operativa del documento de usuario. La creación de un partido y la creación de sesión actualizan la misma revisión dentro de sus transacciones, de modo que no puedan confirmar una escritura huérfana junto con el borrado. Los borrados administrativos también actualizan un documento común en `controlesSistema` antes de contar administradores, evitando write skew entre borrados concurrentes.
 - La interfaz exige confirmación accesible, impide envíos duplicados y descarta respuestas obsoletas de otra ruta, identidad o sesión. No reintenta automáticamente una operación cuyo resultado sea ambiguo.
+
+### Estadísticas del partido (HU-27)
+
+- `GET /api/v1/partidos/{idPartido}/estadisticas` devuelve los conteos de lanzamientos, goles detectados y pases de ambos equipos desde la revisión publicada completa más reciente. Un partido propio sin revisión responde `200` con `sin_resultados`; un cero persistido se conserva como `0`. El marcador manual permanece separado.
+- Los análisis se almacenan en `analisisPartidos` con propietario y revisión; no se procesa ni sube vídeo en HU-27. Los datos sintéticos se limitan a desarrollo/pruebas. La futura escritura desde visión por computador requiere su propio contrato de publicación y coordinación concurrente.
+- HU-14 elimina análisis asociados y partido dentro de la misma transacción. Un error aborta la unidad completa y no activa fallback no atómico. La API de borrado conserva sus estados y controles. Esta operación depende de MongoDB replica set; la política HU-21 para cuentas con partidos no cambia.

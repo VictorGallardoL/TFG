@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft, CalendarDays, MapPin, Pencil, Shield, Trash2, TriangleAlert } from "lucide-react";
+import SeccionEstadisticasPartido from "../components/SeccionEstadisticasPartido";
 import SeccionVideoPartido from "../components/SeccionVideoPartido";
 import {
   CierreSesionContexto,
@@ -553,11 +554,11 @@ export default function DetallePartido() {
 
   return (
     <section className="panel-pagina detalle-partido-pagina" aria-busy={estado === "cargando"}>
-      <Link className="detalle-partido-volver" to="/app/partidos">
+      <Link className="detalle-partido-volver detalle-partido-contenedor" to="/app/partidos">
         <ArrowLeft size={18} aria-hidden="true" />
         <span>Volver a Mis partidos</span>
       </Link>
-      <div className="detalle-partido-encabezado">
+      <div className="detalle-partido-encabezado detalle-partido-contenedor">
         <h1>Detalle del partido</h1>
         {datosVisibles && estado === "cargado" && partido && partido.id.toLowerCase() === idPartido.toLowerCase() && (
           <div className="detalle-partido-acciones">
@@ -607,41 +608,56 @@ export default function DetallePartido() {
         </div>
       )}
       {datosVisibles && estado === "cargado" && partido && partido.id.toLowerCase() === idPartido.toLowerCase() && (
-        <article className="panel-tarjeta detalle-partido-tarjeta">
-          <div className="detalle-partido-enfrentamiento">
-            <div className="detalle-partido-equipo detalle-partido-local">
-              <Shield size={40} strokeWidth={1.6} aria-hidden="true" />
-              <span>Local</span>
-              <h2>{partido.equipoLocal}</h2>
-            </div>
-            <div className={`detalle-partido-marcador${partido.marcador ? "" : " desconocido"}`}
-              aria-label={partido.marcador
-                ? `Marcador: ${partido.marcador.local} a ${partido.marcador.visitante}`
-                : "Marcador desconocido"}>
-              {partido.marcador
-                ? <><span>{partido.marcador.local}</span><span className="detalle-partido-separador" aria-hidden="true">–</span><span>{partido.marcador.visitante}</span></>
-                : <><span aria-hidden="true">—</span><small>Marcador desconocido</small></>}
-            </div>
-            <div className="detalle-partido-equipo detalle-partido-visitante">
-              <Shield size={40} strokeWidth={1.6} aria-hidden="true" />
-              <span>Visitante</span>
-              <h2>{partido.equipoVisitante}</h2>
-            </div>
-          </div>
-          <dl className="detalle-partido-datos">
-            <div>
-              <dt><CalendarDays size={17} aria-hidden="true" /> Fecha</dt>
-              <dd><time dateTime={partido.fecha}>{formatearFecha(partido.fecha)}</time></dd>
-            </div>
-            {partido.ubicacion && (
-              <div>
-                <dt><MapPin size={17} aria-hidden="true" /> Ubicación</dt>
-                <dd>{partido.ubicacion}</dd>
+        <>
+          <article className="panel-tarjeta detalle-partido-tarjeta detalle-partido-contenedor detalle-partido-general">
+            <div className="detalle-partido-enfrentamiento">
+              <div className="detalle-partido-equipo detalle-partido-local">
+                <Shield size={40} strokeWidth={1.6} aria-hidden="true" />
+                <span>Local</span>
+                <h2>{partido.equipoLocal}</h2>
               </div>
-            )}
-          </dl>
-          <SeccionVideoPartido key={`${idPartido}:${cuentaConfirmada ?? ""}`} />
-        </article>
+              <div className="detalle-partido-marcador-contenedor">
+                <span className="detalle-partido-marcador-etiqueta">Marcador registrado</span>
+                <div className={`detalle-partido-marcador${partido.marcador ? "" : " desconocido"}`}
+                  aria-label={partido.marcador
+                    ? `Marcador registrado: ${partido.marcador.local} a ${partido.marcador.visitante}`
+                    : "Marcador registrado desconocido"}>
+                  {partido.marcador
+                    ? <><span>{partido.marcador.local}</span><span className="detalle-partido-separador" aria-hidden="true">–</span><span>{partido.marcador.visitante}</span></>
+                    : <><span aria-hidden="true">—</span><small>Sin marcador</small></>}
+                </div>
+              </div>
+              <div className="detalle-partido-equipo detalle-partido-visitante">
+                <Shield size={40} strokeWidth={1.6} aria-hidden="true" />
+                <span>Visitante</span>
+                <h2>{partido.equipoVisitante}</h2>
+              </div>
+            </div>
+            <dl className="detalle-partido-datos">
+              <div>
+                <dt><CalendarDays size={17} aria-hidden="true" /> Fecha</dt>
+                <dd><time dateTime={partido.fecha}>{formatearFecha(partido.fecha)}</time></dd>
+              </div>
+              {partido.ubicacion && (
+                <div>
+                  <dt><MapPin size={17} aria-hidden="true" /> Ubicación</dt>
+                  <dd>{partido.ubicacion}</dd>
+                </div>
+              )}
+            </dl>
+          </article>
+          <article className="panel-tarjeta detalle-partido-tarjeta detalle-partido-contenedor detalle-partido-estadisticas-card">
+            <SeccionEstadisticasPartido
+              key={`${idPartido}:${cuentaConfirmada ?? ""}`}
+              partidoId={partido.id}
+              equipoLocal={partido.equipoLocal}
+              equipoVisitante={partido.equipoVisitante}
+            />
+          </article>
+          <article className="panel-tarjeta detalle-partido-tarjeta detalle-partido-contenedor detalle-partido-video-card">
+            <SeccionVideoPartido key={`${idPartido}:${cuentaConfirmada ?? ""}`} />
+          </article>
+        </>
       )}
 
       {dialogoEliminacionAbierto && datosVisibles && partido && partido.id.toLowerCase() === idPartido.toLowerCase() && (

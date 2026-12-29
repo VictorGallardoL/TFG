@@ -22,6 +22,16 @@ function reply(route, status, body) {
   return route.fulfill({ status, contentType: "application/json", headers: { "Cache-Control": "no-store" }, body: JSON.stringify(body) });
 }
 
+function replyWithoutStatistics(route, id, party) {
+  return reply(route, 200, {
+    partidoId: id,
+    equipoLocal: party.equipoLocal,
+    equipoVisitante: party.equipoVisitante,
+    estado: "sin_resultados",
+    estadisticas: null,
+  });
+}
+
 function detallePath(id = idA) { return `/api/v1/partidos/${id}`; }
 function cardLink(page, id = idA) { return page.locator(`a.mis-partidos-tarjeta[href="/app/partidos/${id}"]`); }
 function retryButton(page) { return page.locator(".detalle-partido-mensaje button"); }
@@ -35,6 +45,14 @@ async function routeApi(page, state) {
       return state.sessionHandler ? state.sessionHandler(route, state) : reply(route, 200, { usuario: { id: state.account, rol: "USER" } });
     }
     if (path === rutaLista && request.method() === "GET") return reply(route, 200, { partidos: [partidoA] });
+    const estadisticasMatch = new RegExp(`^${rutaLista}/([a-f\\d]{24})/estadisticas$`, "i").exec(path);
+    if (estadisticasMatch && request.method() === "GET") {
+      const id = estadisticasMatch[1];
+      state.statsCalls.push(id);
+      if (state.statsHandler) return state.statsHandler(route, id, state);
+      const partidoStats = state.statsPartido ?? (id === idA ? partidoA : { ...partidoA, id });
+      return replyWithoutStatistics(route, id, partidoStats);
+    }
     if (path.startsWith(`${rutaLista}/`) && request.method() === "GET") {
       const id = path.slice(rutaLista.length + 1);
       state.detailCalls.push(id);
@@ -56,7 +74,7 @@ async function goDetail(page, id = idA) {
 test.beforeAll(async () => { frontend = await iniciarFrontendAislado(); });
 test.afterAll(async () => { await frontend?.cerrar(); });
 test.beforeEach(async ({ page }) => {
-  const state = { account: "cuenta-a", sessionCalls: 0, detailCalls: [], detailHandler: null, sessionHandler: null, logoutHandler: null };
+  const state = { account: "cuenta-a", sessionCalls: 0, detailCalls: [], statsCalls: [], detailHandler: null, statsHandler: null, statsPartido: null, sessionHandler: null, logoutHandler: null };
   estados.set(page, state);
   await aislarNavegacion(page, frontend.url);
   await routeApi(page, state);
@@ -83,25 +101,29 @@ test("HU12-E02 detalle completo y resultado explícito 0-0", async ({ page }) =>
   await goDetail(page);
   await expect(page.getByRole("heading", { name: "BM Ciudad Real", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Club Balonmano Norte", exact: true })).toBeVisible();
-  await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador: 0 a 0']")).toBeVisible();
+  await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador registrado: 0 a 0']")).toBeVisible();
   await expect(page.locator("time[datetime='2025-03-16']")).toBeVisible();
   await expect(page.getByText("Pabellón Central", { exact: true })).toBeVisible();
   await expect(page.getByText("idUsuario", { exact: false })).toHaveCount(0);
-  await expect(page.locator(".detalle-partido-tarjeta")).toHaveCount(1);
+  await expect(page.locator(".detalle-partido-tarjeta")).toHaveCount(3);
+  await expect(page.locator(".estadisticas-partido-vacio")).toContainText("No hay resultados de análisis disponibles para este partido.");
 });
 
 test("HU12-E03 marcador desconocido y campos opcionales ausentes", async ({ page }) => {
-  estados.get(page).detailHandler = (route) => reply(route, 200, { id: idA, equipoLocal: "Local", equipoVisitante: "Visitante", fecha: "2025-03-16" });
+  const state = estados.get(page);
+  state.detailHandler = (route) => reply(route, 200, { id: idA, equipoLocal: "Local", equipoVisitante: "Visitante", fecha: "2025-03-16" });
+  state.statsPartido = { id: idA, equipoLocal: "Local", equipoVisitante: "Visitante" };
   await goDetail(page);
-  await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador desconocido']")).toBeVisible();
-  await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador: 0 a 0']")).toHaveCount(0);
+  await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador registrado desconocido']")).toBeVisible();
+  await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador registrado: 0 a 0']")).toHaveCount(0);
   await expect(page.getByText("Ubicación", { exact: true })).toHaveCount(0);
+  await expect(page.locator(".estadisticas-partido-vacio")).toBeVisible();
 });
 
 test("HU12-E04 URL directa, recarga y regreso al listado", async ({ page }) => {
   await goDetail(page);
   await page.reload();
-  await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador: 0 a 0']")).toBeVisible();
+  await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador registrado: 0 a 0']")).toBeVisible();
   await page.getByRole("link", { name: "Volver a Mis partidos", exact: true }).click();
   await expect(page).toHaveURL(`${frontend.url}/app/partidos`);
   await expect(page.getByRole("heading", { name: "Mis partidos", exact: true })).toBeVisible();
@@ -115,6 +137,8 @@ test("HU12-E05 cambio de ID descarta respuesta obsoleta y oculta datos anteriore
     if (id === idA) { llegadaA.resolve(); return anterior.promise.then(() => reply(route, 200, partidoA)); }
     return reply(route, 200, { ...partidoA, id, equipoLocal: "Equipo B", equipoVisitante: "Visitante B", marcador: { local: 22, visitante: 21 } });
   };
+  state.statsHandler = (route, id) => replyWithoutStatistics(route, id,
+    id === idA ? partidoA : { ...partidoA, id, equipoLocal: "Equipo B", equipoVisitante: "Visitante B" });
   await goDetail(page);
   await llegadaA.promise;
   await page.evaluate((id) => { history.pushState({}, "", `/app/partidos/${id}`); dispatchEvent(new PopStateEvent("popstate")); }, idB);
@@ -218,11 +242,15 @@ test("HU12-E09 401 revalida una vez y la sesión persistentemente inválida no c
 });
 
 test("HU12-E10 StrictMode cancela montaje normal sin aviso falso de timeout", async ({ page }) => {
-  await page.addInitScript(() => {
+  await page.addInitScript((party) => {
     const fetchOriginal = window.fetch.bind(window);
     window.__hu12DetallePendiente = [];
     window.fetch = (input, init = {}) => {
       const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+      if (path.endsWith("/estadisticas")) {
+        const id = path.split("/").at(-2);
+        return Promise.resolve(new Response(JSON.stringify({ partidoId: id, equipoLocal: party.equipoLocal, equipoVisitante: party.equipoVisitante, estado: "sin_resultados", estadisticas: null }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }));
+      }
       if (!path.startsWith("/api/v1/partidos/")) return fetchOriginal(input, init);
       return new Promise((resolve) => {
         const request = { resolve, signal: init.signal, aborted: Boolean(init.signal?.aborted) };
@@ -230,7 +258,7 @@ test("HU12-E10 StrictMode cancela montaje normal sin aviso falso de timeout", as
         window.__hu12DetallePendiente.push(request);
       });
     };
-  });
+  }, partidoA);
   await goDetail(page);
   await expect.poll(() => page.evaluate(() => window.__hu12DetallePendiente.some((request) => request.aborted))).toBe(true);
   const activas = await page.evaluate(() => window.__hu12DetallePendiente
@@ -262,6 +290,10 @@ test("HU12-E11 timeout cubre fetch pendiente y lectura JSON pendiente", async ({
     window.__detailPending = [];
     window.fetch = (input, init = {}) => {
       const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+      if (path.endsWith("/estadisticas")) {
+        const id = path.split("/").at(-2);
+        return Promise.resolve(new Response(JSON.stringify({ partidoId: id, equipoLocal: ficha.equipoLocal, equipoVisitante: ficha.equipoVisitante, estado: "sin_resultados", estadisticas: null }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }));
+      }
       if (!path.startsWith("/api/v1/partidos/")) return original(input, init);
       if (window.__detailPhase === "fetch") return new Promise((resolve) => window.__detailPending.push({ resolve, signal: init.signal }));
       if (window.__detailPhase === "body") return Promise.resolve({ status: 200, json: () => new Promise(() => {}), headers: new Headers({ "Content-Type": "application/json" }) });
@@ -298,6 +330,8 @@ test("HU12-E12 respuestas aisladas por cuenta y logout fallido se reconcilian si
     }
     return reply(route, 200, { ...partidoA, equipoLocal: "Partido cuenta B" });
   };
+  state.statsHandler = (route, id) => replyWithoutStatistics(route, id,
+    account === "cuenta-a" ? partidoA : { ...partidoA, equipoLocal: "Partido cuenta B" });
   await goDetail(page);
   await oldStarted.promise;
   account = "cuenta-b";

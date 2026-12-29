@@ -28,8 +28,10 @@ function estadoInicial() {
     },
     detalles: [],
     eliminaciones: [],
+    estadisticasConsultas: [],
     csrf: "T".repeat(43),
     detallePosteriorAlBorrado: "404",
+    estadisticasHandler: null,
     eliminarHandler: null,
     csrfHandler: null,
     cierreHandler: null,
@@ -63,6 +65,22 @@ async function interceptarApi(page, state) {
     if (url.pathname === rutaPartidos && method === "GET") {
       const partidos = state.partido ? [state.partido] : [];
       return respuestaJson(route, 200, { partidos });
+    }
+    const estadisticasMatch = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})/estadisticas$`, "i").exec(url.pathname);
+    if (estadisticasMatch && method === "GET") {
+      const id = estadisticasMatch[1];
+      state.estadisticasConsultas.push(id);
+      if (state.estadisticasHandler) return state.estadisticasHandler(route, state, id);
+      if (!state.partido || id.toLowerCase() !== state.partido.id.toLowerCase()) {
+        return respuestaJson(route, 404, { mensaje: "No se encontró el partido solicitado." });
+      }
+      return respuestaJson(route, 200, {
+        partidoId: id,
+        equipoLocal: state.partido.equipoLocal,
+        equipoVisitante: state.partido.equipoVisitante,
+        estado: "sin_resultados",
+        estadisticas: null,
+      });
     }
     if (url.pathname.startsWith(`${rutaPartidos}/`)) {
       const id = url.pathname.slice(rutaPartidos.length + 1);
