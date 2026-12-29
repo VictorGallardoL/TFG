@@ -21,7 +21,7 @@ type Estado =
   | { tipo: "completo"; revision: number; estadisticas: Estadisticas }
   | { tipo: "error"; mensaje: string };
 
-const mensajeError = "No se pudieron cargar las estadísticas. Comprueba tu conexión e inténtalo de nuevo.";
+const mensajeError = "No se pudieron obtener estadísticas válidas para este partido. Inténtalo de nuevo.";
 
 function objeto(datos: unknown): datos is Record<string, unknown> {
   return Boolean(datos && typeof datos === "object" && !Array.isArray(datos));
@@ -39,6 +39,7 @@ function leerEquipo(datos: unknown): datos is EstadisticasEquipo {
     && Object.hasOwn(datos, "pases")
     && leerConteo(datos.lanzamientos)
     && leerConteo(datos.golesDetectados)
+    && datos.golesDetectados <= datos.lanzamientos
     && leerConteo(datos.pases);
 }
 
@@ -84,6 +85,15 @@ function leerJson(respuesta: Response) {
 
 function formatoNumero(valor: number) {
   return new Intl.NumberFormat("es-ES").format(valor);
+}
+
+function eficaciaEquipo(equipo: EstadisticasEquipo) {
+  if (equipo.lanzamientos === 0) return null;
+  return (equipo.golesDetectados / equipo.lanzamientos) * 100;
+}
+
+function formatoPorcentaje(valor: number) {
+  return `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(valor)}\u00a0%`;
 }
 
 type Props = { partidoId: string; equipoLocal: string; equipoVisitante: string };
@@ -180,7 +190,7 @@ export default function SeccionEstadisticasPartido({ partidoId, equipoLocal, equ
       <div className="estadisticas-partido-encabezado">
         <div>
           <h2 id="estadisticas-partido-titulo">Estadísticas del partido</h2>
-          <p>Comparativa de lanzamientos, goles detectados y pases.</p>
+          <p>Comparativa de lanzamientos, goles detectados, eficacia y pases.</p>
         </div>
       </div>
 
@@ -217,7 +227,6 @@ export default function SeccionEstadisticasPartido({ partidoId, equipoLocal, equ
           {([
             ["Lanzamientos", "lanzamientos"],
             ["Goles detectados", "golesDetectados"],
-            ["Pases", "pases"],
           ] as const).map(([etiqueta, campo]) => {
             const local = estadoVisible.estadisticas.local[campo];
             const visitante = estadoVisible.estadisticas.visitante[campo];
@@ -236,6 +245,57 @@ export default function SeccionEstadisticasPartido({ partidoId, equipoLocal, equ
               </div>
             );
           })}
+          {(() => {
+            const eficaciaLocal = eficaciaEquipo(estadoVisible.estadisticas.local);
+            const eficaciaVisitante = eficaciaEquipo(estadoVisible.estadisticas.visitante);
+            return (
+              <>
+                <div className="estadisticas-partido-fila-eficacia" role="row">
+                  <span
+                    className="estadisticas-partido-valor estadisticas-partido-valor-local"
+                    role="cell"
+                    aria-label={eficaciaLocal === null ? "Sin lanzamientos" : `Eficacia local: ${formatoPorcentaje(eficaciaLocal)}`}
+                  >
+                    {eficaciaLocal === null ? "—" : formatoPorcentaje(eficaciaLocal)}
+                  </span>
+                  <span className="estadisticas-partido-etiqueta" role="rowheader">Eficacia de lanzamiento</span>
+                  <span
+                    className="estadisticas-partido-valor estadisticas-partido-valor-visitante"
+                    role="cell"
+                    aria-label={eficaciaVisitante === null ? "Sin lanzamientos" : `Eficacia visitante: ${formatoPorcentaje(eficaciaVisitante)}`}
+                  >
+                    {eficaciaVisitante === null ? "—" : formatoPorcentaje(eficaciaVisitante)}
+                  </span>
+                </div>
+                <div className="estadisticas-partido-eficacia-barras" aria-hidden="true">
+                  <span className="estadisticas-partido-eficacia-pista">
+                    <span className="estadisticas-partido-barra-local" style={{ width: `${eficaciaLocal ?? 0}%` }} />
+                  </span>
+                  <span className="estadisticas-partido-eficacia-pista">
+                    <span className="estadisticas-partido-barra-visitante" style={{ width: `${eficaciaVisitante ?? 0}%` }} />
+                  </span>
+                </div>
+              </>
+            );
+          })()}
+          {(() => {
+            const local = estadoVisible.estadisticas.local.pases;
+            const visitante = estadoVisible.estadisticas.visitante.pases;
+            const total = local + visitante;
+            const anchoLocal = total === 0 ? 0 : (local / total) * 100;
+            const anchoVisitante = total === 0 ? 0 : (visitante / total) * 100;
+            return (
+              <div className="estadisticas-partido-fila" role="row" key="pases">
+                <span className="estadisticas-partido-valor estadisticas-partido-valor-local" role="cell">{formatoNumero(local)}</span>
+                <span className="estadisticas-partido-etiqueta" role="rowheader">Pases</span>
+                <span className="estadisticas-partido-valor estadisticas-partido-valor-visitante" role="cell">{formatoNumero(visitante)}</span>
+                <div className="estadisticas-partido-barra-fondo" aria-hidden="true">
+                  <span className="estadisticas-partido-barra estadisticas-partido-barra-local" style={{ width: `${anchoLocal}%` }} />
+                  <span className="estadisticas-partido-barra estadisticas-partido-barra-visitante" style={{ width: `${anchoVisitante}%` }} />
+                </div>
+              </div>
+            );
+          })()}
         </div>
         <p className="estadisticas-partido-revision">Revisión del análisis · versión {estadoVisible.revision}</p>
         </>
