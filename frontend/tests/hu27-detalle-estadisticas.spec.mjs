@@ -147,6 +147,8 @@ async function assertComparison(page, party, fixture, revision = 1) {
   await expect(headings.nth(1)).toHaveText(party.equipoVisitante);
   const rows = page.locator(".estadisticas-partido-fila");
   await expect(rows).toHaveCount(metricas.length);
+  const todasLasFilas = page.locator(".estadisticas-partido-fila, .estadisticas-partido-fila-eficacia");
+  await expect(todasLasFilas).toHaveCount(metricas.length + 1);
   for (let index = 0; index < metricas.length; index += 1) {
     const [label, field] = metricas[index];
     const row = rows.nth(index);
@@ -166,6 +168,45 @@ async function assertComparison(page, party, fixture, revision = 1) {
       : [(fixture.local[field] / sum) * 100, (fixture.visitante[field] / sum) * 100];
     expect(actualWidths[0]).toBeCloseTo(expectedWidths[0], 2);
     expect(actualWidths[1]).toBeCloseTo(expectedWidths[1], 2);
+  }
+
+  const filaEficacia = page.locator(".estadisticas-partido-fila-eficacia");
+  await expect(filaEficacia.locator(".estadisticas-partido-etiqueta")).toHaveText("Eficacia de lanzamiento");
+  const eficacias = [fixture.local, fixture.visitante].map((equipo, indice) => {
+    if (equipo.lanzamientos === 0) {
+      return { texto: "—", accesible: "Sin lanzamientos", porcentaje: 0 };
+    }
+    const porcentaje = (equipo.golesDetectados / equipo.lanzamientos) * 100;
+    const numero = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(porcentaje);
+    return {
+      texto: `${numero}\u00a0%`,
+      accesible: `Eficacia ${indice === 0 ? "local" : "visitante"}: ${numero}\u00a0%`,
+      porcentaje,
+    };
+  });
+  const celdasEficacia = [
+    filaEficacia.locator(".estadisticas-partido-valor-local"),
+    filaEficacia.locator(".estadisticas-partido-valor-visitante"),
+  ];
+  for (let indice = 0; indice < celdasEficacia.length; indice += 1) {
+    await expect(celdasEficacia[indice]).toHaveText(eficacias[indice].texto);
+    await expect(celdasEficacia[indice]).toHaveAttribute("aria-label", eficacias[indice].accesible);
+  }
+  const barrasEficacia = page.locator(".estadisticas-partido-eficacia-barras .estadisticas-partido-eficacia-pista");
+  await expect(barrasEficacia).toHaveCount(2);
+  const medidasEficacia = await barrasEficacia.evaluateAll((elements) => elements.map((element) => {
+    const track = element.getBoundingClientRect();
+    const fill = element.firstElementChild.getBoundingClientRect();
+    return { top: track.top, width: track.width, height: track.height, radius: getComputedStyle(element).borderRadius, fillWidth: fill.width };
+  }));
+  const cajaFilaEficacia = await filaEficacia.boundingBox();
+  expect(Math.abs(medidasEficacia[0].width - medidasEficacia[1].width)).toBeLessThanOrEqual(1);
+  expect(medidasEficacia[0].top).toBeGreaterThanOrEqual(cajaFilaEficacia.y + cajaFilaEficacia.height - 1);
+  expect(medidasEficacia[0].height).toBe(9);
+  expect(medidasEficacia[0].radius).toBe("999px");
+  for (let indice = 0; indice < medidasEficacia.length; indice += 1) {
+    expect(medidasEficacia[indice].fillWidth / medidasEficacia[indice].width)
+      .toBeCloseTo(eficacias[indice].porcentaje / 100, 2);
   }
 }
 
@@ -223,6 +264,7 @@ test("HU27-E02 partido sin resultados no muestra filas ni revisión de análisis
   await goDetail(page, idB);
   await expect(page.getByText("No hay resultados de análisis disponibles para este partido.", { exact: true })).toBeVisible();
   await expect(page.locator(".estadisticas-partido-fila")).toHaveCount(0);
+  await expect(page.locator(".estadisticas-partido-fila-eficacia, .estadisticas-partido-eficacia-barras")).toHaveCount(0);
   await expect(page.locator(".estadisticas-partido-revision, .estadisticas-partido-insignia")).toHaveCount(0);
   await expect(page.locator(".detalle-partido-marcador")).toHaveAttribute("aria-label", "Marcador registrado: 0 a 0");
 });
@@ -231,7 +273,7 @@ test("HU27-E03 valores cero permanecen visibles y sus barras están vacías", as
   await goDetail(page, idB);
   const zeroParty = { ...partidoB, id: idB };
   await assertComparison(page, zeroParty, fixtureCeros, 1);
-  await expect(page.locator(".estadisticas-partido-valor")).toHaveText(["0", "0", "0", "0", "0", "0"]);
+  await expect(page.locator(".estadisticas-partido-fila .estadisticas-partido-valor")).toHaveText(["0", "0", "0", "0", "0", "0"]);
 });
 
 test("HU27-E04 seis anchos conservan la comparativa con nombres largos y botones móviles", async ({ page }) => {
@@ -288,7 +330,7 @@ test("HU27-E05 carga, error y reintento de estadísticas descartan una respuesta
   await expect(page.locator(".estadisticas-partido-carga")).toBeVisible();
   await firstStarted.promise;
   finishFirst.resolve();
-  await expect(page.locator(".estadisticas-partido-error[role='alert']")).toContainText("No se pudieron cargar las estadísticas");
+  await expect(page.locator(".estadisticas-partido-error[role='alert']")).toContainText("No se pudieron obtener estadísticas válidas para este partido.");
   initialFailures = false;
   await page.locator(".estadisticas-partido-error").getByRole("button", { name: "Reintentar", exact: true }).click();
   await assertComparison(page, partidoA, fixtureDisponible, 3);

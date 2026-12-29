@@ -944,6 +944,43 @@
   text-align: right;
 }
 
+.estadisticas-partido-fila-eficacia {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(8px, 2vw, 20px);
+  padding: 14px clamp(12px, 2.2vw, 22px) 4px;
+  border-top: 1px solid #e8edf2;
+}
+
+.estadisticas-partido-fila-eficacia .estadisticas-partido-valor {
+  display: block;
+}
+
+.estadisticas-partido-eficacia-barras {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(8px, 2vw, 20px);
+  padding: 0 clamp(12px, 2.2vw, 22px) 14px;
+}
+
+.estadisticas-partido-eficacia-pista {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf2f6;
+}
+
+.estadisticas-partido-eficacia-pista > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 180ms ease-out;
+}
+
 .estadisticas-partido-etiqueta {
   min-width: 0;
   color: #26384a;
@@ -1020,18 +1057,19 @@
   }
 
   .detalle-partido-enfrentamiento {
-    grid-template-columns: minmax(0, 1fr) minmax(62px, auto) minmax(0, 1fr);
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+    gap: 4px;
   }
 
   .detalle-partido-equipo h2 {
     max-width: 100%;
     font-size: clamp(12px, 3.6vw, 15px);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .detalle-partido-marcador {
-    font-size: clamp(34px, 9vw, 46px);
+    font-size: clamp(30px, 8vw, 36px);
   }
 
   .detalle-partido-marcador-etiqueta {
@@ -1042,6 +1080,12 @@
   .estadisticas-partido-fila {
     grid-template-columns: minmax(1.75rem, 0.55fr) minmax(0, 2fr) minmax(1.75rem, 0.55fr);
     column-gap: 6px;
+  }
+
+  .estadisticas-partido-fila-eficacia {
+    grid-template-columns: minmax(1.75rem, 0.55fr) minmax(0, 2fr) minmax(1.75rem, 0.55fr);
+    column-gap: 6px;
+    padding: 12px 10px 4px;
   }
 
   .estadisticas-partido-equipos {
