@@ -369,6 +369,26 @@ Si existe una revisión publicada completa, se devuelve la de mayor `revision`. 
 
 Los goles detectados son un agregado del análisis y no modifican ni sustituyen el marcador registrado manualmente en el documento de partido.
 
+## Visualización de estadísticas y lanzamientos (HU-29)
+
+### `GET /api/v1/partidos/{idPartido}/analisis-visualizacion`
+
+Ruta privada de solo lectura que consulta una única revisión publicada completa y devuelve conjuntamente las estadísticas y sus eventos de lanzamiento, para que ambos bloques visibles correspondan a la misma `revision`. El identificador del partido debe contener exactamente 24 caracteres hexadecimales. La API obtiene `idUsuario` exclusivamente de la sesión y busca el partido por `_id` e `idUsuario`, también para ADMIN. Partido inexistente y ajeno responden con el mismo `404`. No acepta cuerpo ni parámetros; mantiene controles de sesión, origen, transporte y versión de credenciales, no requiere CSRF y todas las respuestas llevan `Cache-Control: no-store`.
+
+La respuesta `200` devuelve `partidoId`, nombres actuales de equipos y estado. `sin_resultados` representa ausencia de análisis: `estadisticas: null` y `localizaciones: { estado: "sin_resultados", lanzamientos: null }`. `completo` incluye `revision`, las estadísticas publicadas y `localizaciones` de esa misma revisión. Schema 1 (HU-27/HU-28) se conserva y responde `localizaciones.estado: "sin_datos"`, `lanzamientos: null`; no se infieren lanzamientos ni posiciones desde los agregados. Schema 2 contiene `lanzamientos` explícitos: lista vacía significa `sin_lanzamientos`; lista no vacía sin ninguna posición conocida significa `sin_coordenadas`; al menos una coordenada conocida significa `completo`. Eventos sin posición se conservan con `estadoPosicion: "desconocida"` y `posicion: null`.
+
+Cada evento schema 2 contiene `id`, `equipo` (`local|visitante`), `periodo`, `resultado` (`gol|no_gol|desconocido`), `estadoPosicion` y `posicion`. Los totales de eventos de cada equipo deben coincidir con `estadisticas.*.lanzamientos` de esa misma revisión. Posición conocida requiere números finitos en metros: `xMetros` de 0 a 40 y `yMetros` de 0 a 20, ambos inclusivos. El plano fijo parte de la esquina de gol A y banda A; X va de gol A a gol B y Y de banda A a banda opuesta. El servidor rechaza documentos publicados inválidos como error interno genérico; no recorta coordenadas ni los convierte en posiciones desconocidas.
+
+| Estado | Resultado |
+|---|---|
+| `200 OK` | Sin análisis o revisión completa con agregados y localizaciones de esa revisión. |
+| `400 Bad Request` | ID inválido, cuerpo o parámetros no admitidos. |
+| `401 Unauthorized` / `403 Forbidden` | Estados de sesión y controles de origen/transporte vigentes. |
+| `404 Not Found` | Partido inexistente o perteneciente a otra cuenta; misma respuesta. |
+| `500 Internal Server Error` | Error genérico sin detalle de persistencia. |
+
+La vista filtra equipo en cliente y no altera los agregados ni `partidos.marcador`. La geometría respeta el área IHF: línea frontal de 3 m a 6 m, dos cuartos de círculo de 6 m medidos desde las esquinas interiores de los postes, línea discontinua exterior con segmentos y huecos de 15 cm, marca de 7 m de 1 m y marca de 4 m de 15 cm. HU-29 no añade operaciones de escritura, publicación de eventos ni procesamiento por visión artificial. La eliminación transaccional HU-14 sigue borrando todas las revisiones de análisis por `partidoId` junto con el partido.
+
 ### Integridad al borrar un partido
 
 HU-14 elimina el partido y los documentos asociados en `analisisPartidos` dentro de una misma transacción multi-documento. El partido se filtra por ID y propietario de la sesión; la purga se filtra por `partidoId` y limpia todas sus revisiones, incluso si algún documento tiene un propietario copiado inconsistente. Si la transacción falla, no se confirma ningún borrado y no existe fallback no transaccional. La respuesta REST conserva `204` para el borrado confirmado y `404` para partido inexistente/ajeno. Esta operación requiere MongoDB replica set; no se cambia la política HU-21 de impedir la eliminación de usuarios con partidos asociados.

@@ -154,4 +154,13 @@ Como mejora de registro separada, se podría validar la contraseña en el servid
 
 - `GET /api/v1/partidos/{idPartido}/estadisticas` devuelve los conteos de lanzamientos, goles detectados y pases de ambos equipos desde la revisión publicada completa más reciente. Un partido propio sin revisión responde `200` con `sin_resultados`; un cero persistido se conserva como `0`. El marcador manual permanece separado.
 - Los análisis se almacenan en `analisisPartidos` con propietario y revisión; no se procesa ni sube vídeo en HU-27. Los datos sintéticos se limitan a desarrollo/pruebas. La futura escritura desde visión por computador requiere su propio contrato de publicación y coordinación concurrente.
+
+### Mapa de lanzamientos (HU-29)
+
+- `GET /api/v1/partidos/{idPartido}/analisis-visualizacion` lee partido y análisis del propietario autenticado y devuelve estadísticas y eventos desde una sola revisión publicada. La tarjeta existente conserva su comparativa HU-27/HU-28 y presenta después el mapa SVG, antes de la tarjeta de vídeo.
+- Las revisiones schema 1 siguen mostrando sus agregados sin posiciones inventadas. Schema 2 puede añadir eventos; posición desconocida se conserva como `null`. El cliente valida el contrato y escala metros al SVG de 40 × 20 sin librerías ni imágenes externas.
+- El marco de coordenadas es fijo entre mitades: origen gol A/banda A, X hacia gol B, Y hacia banda opuesta. La orientación del equipo se mantiene como contexto de evento y no altera la coordenada física.
+- La interfaz diferencia ausencia de análisis, análisis sin lanzamientos, lanzamientos sin coordenadas y eventos ubicados. Equipo y resultado usan formas/estilos distintos; coincidencias se separan solo en pantalla con guía al origen real.
+- HU-29 no publica ni detecta eventos. La política de propiedad y el borrado de partido/análisis en una transacción multi-documento de HU-14 permanecen vigentes.
+- Las áreas de pista siguen las medidas IHF: segmento de 3 m a 6 m, cuartos de círculo de radio 6 m desde las esquinas interiores de postes, línea libre a 9 m con guiones y huecos de 15 cm, y marcas de 7 m/4 m de 1 m/15 cm. Grosores de línea en el SVG usan metros para escalar junto con el plano.
 - HU-14 elimina análisis asociados y partido dentro de la misma transacción. Un error aborta la unidad completa y no activa fallback no atómico. La API de borrado conserva sus estados y controles. Esta operación depende de MongoDB replica set; la política HU-21 para cuentas con partidos no cambia.

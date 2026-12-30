@@ -5,6 +5,7 @@ import {
   plazoAutenticacion,
   registrarPreparadorCierreSesion,
 } from "../autenticacion";
+import SeccionMapaLanzamientos, { type LanzamientoMapa } from "./SeccionMapaLanzamientos";
 
 type EstadisticasEquipo = {
   lanzamientos: number;
@@ -12,13 +13,17 @@ type EstadisticasEquipo = {
   pases: number;
 };
 type Estadisticas = { local: EstadisticasEquipo; visitante: EstadisticasEquipo };
+type Localizaciones = {
+  estado: "sin_resultados" | "sin_datos" | "sin_lanzamientos" | "sin_coordenadas" | "completo";
+  lanzamientos: LanzamientoMapa[] | null;
+};
 type RespuestaEstadisticas =
-  | { estado: "sin_resultados"; estadisticas: null }
-  | { estado: "completo"; revision: number; estadisticas: Estadisticas };
+  | { estado: "sin_resultados"; estadisticas: null; localizaciones: Localizaciones }
+  | { estado: "completo"; revision: number; estadisticas: Estadisticas; localizaciones: Localizaciones };
 type Estado =
   | { tipo: "cargando" }
-  | { tipo: "sinResultados" }
-  | { tipo: "completo"; revision: number; estadisticas: Estadisticas }
+  | { tipo: "sinResultados"; localizaciones: Localizaciones }
+  | { tipo: "completo"; revision: number; estadisticas: Estadisticas; localizaciones: Localizaciones }
   | { tipo: "error"; mensaje: string };
 
 const mensajeError = "No se pudieron obtener estadísticas válidas para este partido. Inténtalo de nuevo.";
@@ -53,17 +58,63 @@ function leerRespuesta(
     || datos.equipoLocal !== equipoLocal || datos.equipoVisitante !== equipoVisitante
     || !["completo", "sin_resultados"].includes(String(datos.estado))) return null;
 
-  if (datos.estado === "sin_resultados" && datos.estadisticas === null) {
-    return { estado: "sin_resultados", estadisticas: null };
+  if (datos.estado === "sin_resultados" && datos.estadisticas === null
+    && objeto(datos.localizaciones) && datos.localizaciones.estado === "sin_resultados"
+    && datos.localizaciones.lanzamientos === null) {
+    return { estado: "sin_resultados", estadisticas: null, localizaciones: { estado: "sin_resultados", lanzamientos: null } };
   }
   if (datos.estado !== "completo" || !Number.isSafeInteger(datos.revision) || (datos.revision as number) < 1
     || !objeto(datos.estadisticas)
     || !leerEquipo(datos.estadisticas.local)
-    || !leerEquipo(datos.estadisticas.visitante)) return null;
+    || !leerEquipo(datos.estadisticas.visitante)
+    || !objeto(datos.localizaciones)
+    || !["sin_datos", "sin_lanzamientos", "sin_coordenadas", "completo"].includes(String(datos.localizaciones.estado))) return null;
+
+  const estadoLocalizaciones = datos.localizaciones.estado as Localizaciones["estado"];
+  let lanzamientos: LanzamientoMapa[] | null = null;
+  if (estadoLocalizaciones === "sin_datos") {
+    if (datos.localizaciones.lanzamientos !== null) return null;
+  } else {
+    if (!Array.isArray(datos.localizaciones.lanzamientos)) return null;
+    const leidos: LanzamientoMapa[] = [];
+    for (const lanzamiento of datos.localizaciones.lanzamientos) {
+      if (!objeto(lanzamiento) || Object.keys(lanzamiento).length !== 6
+        || typeof lanzamiento.id !== "string" || !lanzamiento.id
+        || !["local", "visitante"].includes(String(lanzamiento.equipo))
+        || typeof lanzamiento.periodo !== "string"
+        || !["gol", "no_gol", "desconocido"].includes(String(lanzamiento.resultado))) return null;
+      const desconocida = lanzamiento.estadoPosicion === "desconocida" && lanzamiento.posicion === null;
+      const posicionValida = lanzamiento.estadoPosicion === "conocida" && objeto(lanzamiento.posicion)
+        && Object.keys(lanzamiento.posicion).length === 2
+        && Number.isFinite(lanzamiento.posicion.xMetros) && Number(lanzamiento.posicion.xMetros) >= 0 && Number(lanzamiento.posicion.xMetros) <= 40
+        && Number.isFinite(lanzamiento.posicion.yMetros) && Number(lanzamiento.posicion.yMetros) >= 0 && Number(lanzamiento.posicion.yMetros) <= 20;
+      if (!desconocida && !posicionValida) return null;
+      const posicion = posicionValida ? lanzamiento.posicion as Record<string, unknown> : null;
+      leidos.push({
+        id: lanzamiento.id,
+        equipo: lanzamiento.equipo as LanzamientoMapa["equipo"],
+        periodo: lanzamiento.periodo,
+        resultado: lanzamiento.resultado as LanzamientoMapa["resultado"],
+        estadoPosicion: desconocida ? "desconocida" : "conocida",
+        posicion: posicion ? {
+          xMetros: posicion.xMetros as number,
+          yMetros: posicion.yMetros as number,
+        } : null,
+      });
+    }
+    const tieneCoordenadas = leidos.some((evento) => evento.estadoPosicion === "conocida");
+    if (leidos.filter((evento) => evento.equipo === "local").length !== datos.estadisticas.local.lanzamientos
+      || leidos.filter((evento) => evento.equipo === "visitante").length !== datos.estadisticas.visitante.lanzamientos
+      || (estadoLocalizaciones === "sin_lanzamientos" && leidos.length !== 0)
+      || (estadoLocalizaciones === "sin_coordenadas" && (leidos.length === 0 || tieneCoordenadas))
+      || (estadoLocalizaciones === "completo" && !tieneCoordenadas)) return null;
+    lanzamientos = leidos;
+  }
 
   return {
     estado: "completo",
     revision: datos.revision as number,
+    localizaciones: { estado: estadoLocalizaciones, lanzamientos },
     estadisticas: {
       local: {
         lanzamientos: datos.estadisticas.local.lanzamientos,
@@ -149,7 +200,7 @@ export default function SeccionEstadisticasPartido({ partidoId, equipoLocal, equ
 
     void (async () => {
       try {
-        const respuesta = await fetch(`/api/v1/partidos/${encodeURIComponent(partidoId)}/estadisticas`, {
+        const respuesta = await fetch(`/api/v1/partidos/${encodeURIComponent(partidoId)}/analisis-visualizacion`, {
           credentials: "same-origin",
           cache: "no-store",
           redirect: "error",
@@ -162,8 +213,8 @@ export default function SeccionEstadisticasPartido({ partidoId, equipoLocal, equ
         setEstado({
           clave: claveConsulta,
           resultado: datos.estado === "sin_resultados"
-            ? { tipo: "sinResultados" }
-            : { tipo: "completo", revision: datos.revision, estadisticas: datos.estadisticas },
+            ? { tipo: "sinResultados", localizaciones: datos.localizaciones }
+            : { tipo: "completo", revision: datos.revision, estadisticas: datos.estadisticas, localizaciones: datos.localizaciones },
         });
       } catch {
         if (esActual() && !controlador.signal.aborted) {
@@ -299,6 +350,17 @@ export default function SeccionEstadisticasPartido({ partidoId, equipoLocal, equ
         </div>
         <p className="estadisticas-partido-revision">Revisión del análisis · versión {estadoVisible.revision}</p>
         </>
+      )}
+      {estadoVisible.tipo === "sinResultados" && (
+        <SeccionMapaLanzamientos estado="sin_resultados" lanzamientos={null} equipoLocal={equipoLocal} equipoVisitante={equipoVisitante} />
+      )}
+      {estadoVisible.tipo === "completo" && (
+        <SeccionMapaLanzamientos
+          estado={estadoVisible.localizaciones.estado === "sin_resultados" ? "sin_datos" : estadoVisible.localizaciones.estado}
+          lanzamientos={estadoVisible.localizaciones.lanzamientos}
+          equipoLocal={equipoLocal}
+          equipoVisitante={equipoVisitante}
+        />
       )}
     </section>
   );

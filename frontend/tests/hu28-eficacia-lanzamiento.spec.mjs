@@ -58,11 +58,22 @@ async function prepararRutas(page) {
     }
     const detalle = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})$`, "i").exec(url.pathname);
     if (detalle && request.method() === "GET") return responder(route, 200, partido(detalle[1]));
-    const resumen = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})/estadisticas$`, "i").exec(url.pathname);
+    const resumen = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})/analisis-visualizacion$`, "i").exec(url.pathname);
     if (resumen && request.method() === "GET") {
       const id = resumen[1];
       const fixture = fixtures.get(id);
       if (!fixture) return responder(route, 404, { mensaje: "Partido ficticio no disponible." });
+      const lanzamientos = ["local", "visitante"].flatMap((equipo) => Array.from(
+        { length: fixture.estadisticas[equipo].lanzamientos },
+        (_, indice) => ({
+          id: `${equipo}-${indice + 1}`,
+          equipo,
+          periodo: "primera_parte",
+          resultado: indice < fixture.estadisticas[equipo].golesDetectados ? "gol" : "no_gol",
+          estadoPosicion: "conocida",
+          posicion: { xMetros: 4 + ((indice * 7) % 32), yMetros: 2 + ((indice * 3) % 16) },
+        }),
+      ));
       return responder(route, 200, {
         partidoId: id,
         equipoLocal: fixture.equipoLocal ?? "BM Ciudad Real",
@@ -70,6 +81,7 @@ async function prepararRutas(page) {
         estado: "completo",
         revision: 1,
         estadisticas: fixture.estadisticas,
+        localizaciones: { estado: lanzamientos.length ? "completo" : "sin_lanzamientos", lanzamientos },
       });
     }
     return route.fallback();

@@ -29,6 +29,7 @@ function replyWithoutStatistics(route, id, party) {
     equipoVisitante: party.equipoVisitante,
     estado: "sin_resultados",
     estadisticas: null,
+    localizaciones: { estado: "sin_resultados", lanzamientos: null },
   });
 }
 
@@ -45,7 +46,7 @@ async function routeApi(page, state) {
       return state.sessionHandler ? state.sessionHandler(route, state) : reply(route, 200, { usuario: { id: state.account, rol: "USER" } });
     }
     if (path === rutaLista && request.method() === "GET") return reply(route, 200, { partidos: [partidoA] });
-    const estadisticasMatch = new RegExp(`^${rutaLista}/([a-f\\d]{24})/estadisticas$`, "i").exec(path);
+    const estadisticasMatch = new RegExp(`^${rutaLista}/([a-f\\d]{24})/analisis-visualizacion$`, "i").exec(path);
     if (estadisticasMatch && request.method() === "GET") {
       const id = estadisticasMatch[1];
       state.statsCalls.push(id);
@@ -106,7 +107,7 @@ test("HU12-E02 detalle completo y resultado explícito 0-0", async ({ page }) =>
   await expect(page.getByText("Pabellón Central", { exact: true })).toBeVisible();
   await expect(page.getByText("idUsuario", { exact: false })).toHaveCount(0);
   await expect(page.locator(".detalle-partido-tarjeta")).toHaveCount(3);
-  await expect(page.locator(".estadisticas-partido-vacio")).toContainText("No hay resultados de análisis disponibles para este partido.");
+  await expect(page.locator(".estadisticas-partido-vacio:not(.mapa-lanzamientos-vacio)")).toContainText("No hay resultados de análisis disponibles para este partido.");
 });
 
 test("HU12-E03 marcador desconocido y campos opcionales ausentes", async ({ page }) => {
@@ -117,7 +118,7 @@ test("HU12-E03 marcador desconocido y campos opcionales ausentes", async ({ page
   await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador registrado desconocido']")).toBeVisible();
   await expect(page.locator(".detalle-partido-marcador[aria-label='Marcador registrado: 0 a 0']")).toHaveCount(0);
   await expect(page.getByText("Ubicación", { exact: true })).toHaveCount(0);
-  await expect(page.locator(".estadisticas-partido-vacio")).toBeVisible();
+  await expect(page.locator(".estadisticas-partido-vacio:not(.mapa-lanzamientos-vacio)")).toBeVisible();
 });
 
 test("HU12-E04 URL directa, recarga y regreso al listado", async ({ page }) => {
@@ -247,9 +248,9 @@ test("HU12-E10 StrictMode cancela montaje normal sin aviso falso de timeout", as
     window.__hu12DetallePendiente = [];
     window.fetch = (input, init = {}) => {
       const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
-      if (path.endsWith("/estadisticas")) {
+      if (path.endsWith("/analisis-visualizacion")) {
         const id = path.split("/").at(-2);
-        return Promise.resolve(new Response(JSON.stringify({ partidoId: id, equipoLocal: party.equipoLocal, equipoVisitante: party.equipoVisitante, estado: "sin_resultados", estadisticas: null }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }));
+        return Promise.resolve(new Response(JSON.stringify({ partidoId: id, equipoLocal: party.equipoLocal, equipoVisitante: party.equipoVisitante, estado: "sin_resultados", estadisticas: null, localizaciones: { estado: "sin_resultados", lanzamientos: null } }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }));
       }
       if (!path.startsWith("/api/v1/partidos/")) return fetchOriginal(input, init);
       return new Promise((resolve) => {
@@ -290,9 +291,9 @@ test("HU12-E11 timeout cubre fetch pendiente y lectura JSON pendiente", async ({
     window.__detailPending = [];
     window.fetch = (input, init = {}) => {
       const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
-      if (path.endsWith("/estadisticas")) {
+      if (path.endsWith("/analisis-visualizacion")) {
         const id = path.split("/").at(-2);
-        return Promise.resolve(new Response(JSON.stringify({ partidoId: id, equipoLocal: ficha.equipoLocal, equipoVisitante: ficha.equipoVisitante, estado: "sin_resultados", estadisticas: null }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }));
+        return Promise.resolve(new Response(JSON.stringify({ partidoId: id, equipoLocal: ficha.equipoLocal, equipoVisitante: ficha.equipoVisitante, estado: "sin_resultados", estadisticas: null, localizaciones: { estado: "sin_resultados", lanzamientos: null } }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }));
       }
       if (!path.startsWith("/api/v1/partidos/")) return original(input, init);
       if (window.__detailPhase === "fetch") return new Promise((resolve) => window.__detailPending.push({ resolve, signal: init.signal }));

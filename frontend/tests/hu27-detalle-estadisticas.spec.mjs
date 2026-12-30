@@ -90,8 +90,20 @@ function responseEstadisticas(partido, estadisticas, revision = 1) {
       equipoVisitante: partido.equipoVisitante,
       estado: "sin_resultados",
       estadisticas: null,
+      localizaciones: { estado: "sin_resultados", lanzamientos: null },
     };
   }
+  const lanzamientos = ["local", "visitante"].flatMap((equipo) => Array.from(
+    { length: estadisticas[equipo].lanzamientos },
+    (_, indice) => ({
+      id: `${equipo}-${indice + 1}`,
+      equipo,
+      periodo: "primera_parte",
+      resultado: indice < estadisticas[equipo].golesDetectados ? "gol" : "no_gol",
+      estadoPosicion: "conocida",
+      posicion: { xMetros: 4 + ((indice * 7) % 32), yMetros: 2 + ((indice * 3) % 16) },
+    }),
+  ));
   return {
     partidoId: partido.id,
     equipoLocal: partido.equipoLocal,
@@ -99,6 +111,7 @@ function responseEstadisticas(partido, estadisticas, revision = 1) {
     estado: "completo",
     revision,
     estadisticas,
+    localizaciones: { estado: lanzamientos.length ? "completo" : "sin_lanzamientos", lanzamientos },
   };
 }
 
@@ -112,7 +125,7 @@ async function routeApi(page, state) {
         : reply(route, 200, { usuario: { id: "cuenta-hu27-sintetica", rol: "USER" } });
     }
     if (path === rutaPartidos && request.method() === "GET") return reply(route, 200, { partidos: [partidoA] });
-    const statisticsMatch = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})/estadisticas$`).exec(path);
+    const statisticsMatch = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})/analisis-visualizacion$`).exec(path);
     if (statisticsMatch && request.method() === "GET") {
       const id = statisticsMatch[1];
       if (state.statisticsHandler) return state.statisticsHandler(route, id);
@@ -384,6 +397,8 @@ test("HU27-E06 tarjeta de vídeo conserva validación, metadatos y reproducción
 test("HU27-E07 sidebar cubre la ventana durante scroll, mantiene el enlace inferior y el menú móvil", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 720 });
   await goDetail(page, idLargo);
+  await expect(page.locator(".detalle-partido-tarjeta")).toHaveCount(3);
+  await expect(page.locator(".estadisticas-partido-comparativa")).toBeVisible();
   const initialScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
   expect(initialScroll).toBeGreaterThan(300);
   const sidebar = page.locator(".panel-sidebar");
