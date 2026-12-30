@@ -630,6 +630,287 @@
   font-weight: 700;
 }
 
+.mapa-lanzamientos {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid #e1e8ee;
+}
+
+.mapa-lanzamientos-encabezado {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 14px;
+}
+
+.mapa-lanzamientos-encabezado h3 {
+  margin: 0;
+  color: #182638;
+  font-size: clamp(17px, 2vw, 20px);
+}
+
+.mapa-lanzamientos-encabezado p,
+.mapa-lanzamientos-ayuda p {
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mapa-lanzamientos-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.mapa-lanzamientos-filtro {
+  min-width: 82px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid #ccd7e0;
+  border-radius: 999px;
+  background: #fff;
+  color: #304357;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mapa-lanzamientos-filtro.activo {
+  border-color: #116db4;
+  background: #e9f4fb;
+  color: #0c568e;
+}
+
+.mapa-lanzamientos-filtro:focus-visible,
+.mapa-lanzamientos-punto:focus-visible {
+  outline: 3px solid #f0a629;
+  outline-offset: 3px;
+}
+
+.mapa-lanzamientos-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 18px;
+  margin-bottom: 10px;
+  color: #405367;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.mapa-lanzamientos-leyenda span {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+
+.mapa-leyenda-marca {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #116db4;
+  border-radius: 50%;
+  background: #116db4;
+}
+
+.mapa-leyenda-marca.visitante {
+  border-color: #5b778f;
+  border-radius: 1px;
+  background: #5b778f;
+  transform: rotate(45deg) scale(.8);
+}
+
+.mapa-leyenda-marca.gol {
+  border-color: #304357;
+  background: #304357;
+}
+
+.mapa-leyenda-marca.no-gol {
+  border-color: #304357;
+  background: #fff;
+}
+
+.mapa-leyenda-marca.desconocido {
+  border-style: dashed;
+  border-color: #64748b;
+  background: #fff;
+}
+
+.mapa-lanzamientos-pista-contenedor {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #d5e0e7;
+  border-radius: 10px;
+  background: #eaf2e8;
+}
+
+.mapa-lanzamientos-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+}
+
+.pista-fondo {
+  fill: #edf5eb;
+}
+
+.pista-area-sombreada {
+  fill: #dcebd8;
+}
+
+.pista-linea,
+.pista-linea-area,
+.pista-linea-discontinua,
+.pista-linea-corta,
+.pista-porteria {
+  fill: none;
+  stroke: #294b36;
+  stroke-width: .05;
+}
+
+.pista-linea-area {
+  stroke: #244b34;
+  stroke-width: .05;
+}
+
+.pista-linea-discontinua {
+  stroke: #365a40;
+  stroke-dasharray: .15 .15;
+  stroke-width: .05;
+}
+
+.pista-linea-corta {
+  stroke: #1d3d2c;
+  stroke-width: .05;
+}
+
+.pista-porteria {
+  stroke: #1c344a;
+  stroke-width: .08;
+}
+
+.pista-poste {
+  fill: none;
+  stroke: #1c344a;
+  stroke-width: .08;
+}
+
+.mapa-lanzamientos-guia {
+  stroke: #3e5660;
+  stroke-width: .05;
+  stroke-dasharray: .12 .1;
+  opacity: .7;
+}
+
+.mapa-lanzamientos-anclaje {
+  fill: #fff;
+  stroke: #243f4b;
+  stroke-width: .07;
+}
+
+.mapa-lanzamientos-punto {
+  cursor: help;
+}
+
+.mapa-lanzamientos-mensaje,
+.mapa-lanzamientos-desconocidos {
+  margin: 12px 0 0;
+  color: #405367;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mapa-lanzamientos-resumen {
+  margin: 10px 0 0;
+  color: #344b3b;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.mapa-lanzamientos-ayuda {
+  margin-top: 8px;
+  color: #536b59;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.mapa-lanzamientos-ayuda summary {
+  width: fit-content;
+  color: #315940;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mapa-lanzamientos-ayuda summary:focus-visible {
+  outline: 3px solid #f0a629;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.mapa-lanzamientos-vacio p + p {
+  margin-top: 5px;
+}
+
+.mapa-lanzamientos-desconocidos {
+  padding: 9px 12px;
+  border-left: 3px solid #b7791f;
+  background: #fff8eb;
+}
+
+@media (max-width: 560px) {
+  .mapa-lanzamientos-encabezado {
+    flex-direction: column;
+  }
+
+  .mapa-lanzamientos-filtros {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    justify-content: stretch;
+  }
+
+  .mapa-lanzamientos-filtro {
+    min-width: 0;
+    min-height: 40px;
+    padding-right: 5px;
+    padding-left: 5px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .mapa-lanzamientos-leyenda {
+    gap: 7px 10px;
+    font-size: 11px;
+  }
+
+  .mapa-lanzamientos-leyenda span {
+    gap: 5px;
+  }
+
+  .mapa-leyenda-marca {
+    flex: 0 0 12px;
+  }
+
+  .mapa-lanzamientos-marca {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scale(1.45);
+  }
+
+  .mapa-lanzamientos-anclaje {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scale(1.2);
+  }
+}
+
 @media (max-width: 560px) {
   .estadisticas-partido {
     margin-top: 24px;

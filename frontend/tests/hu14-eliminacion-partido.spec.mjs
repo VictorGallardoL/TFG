@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
+﻿import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { iniciarFrontendAislado } from "./fixture-registro.mjs";
+import { iniciarStackHu14 } from "./fixture-hu14-eliminacion.mjs";
 
 const idA = "65f000000000000000000014";
 const rutaPartidos = "/api/v1/partidos";
-const baseReal = "http://127.0.0.1:5173";
 const passwordFicticia = "DemoHu14!2026Handball";
 let frontend;
 
@@ -66,7 +66,7 @@ async function interceptarApi(page, state) {
       const partidos = state.partido ? [state.partido] : [];
       return respuestaJson(route, 200, { partidos });
     }
-    const estadisticasMatch = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})/estadisticas$`, "i").exec(url.pathname);
+    const estadisticasMatch = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})/analisis-visualizacion$`, "i").exec(url.pathname);
     if (estadisticasMatch && method === "GET") {
       const id = estadisticasMatch[1];
       state.estadisticasConsultas.push(id);
@@ -80,6 +80,7 @@ async function interceptarApi(page, state) {
         equipoVisitante: state.partido.equipoVisitante,
         estado: "sin_resultados",
         estadisticas: null,
+        localizaciones: { estado: "sin_resultados", lanzamientos: null },
       });
     }
     if (url.pathname.startsWith(`${rutaPartidos}/`)) {
@@ -116,9 +117,9 @@ async function abrirDetalle(page, state, id = idA) {
   await expect(page.getByRole("button", { name: "Eliminar partido", exact: true })).toBeVisible();
 }
 
-async function completarRegistroReal(page) {
+async function completarRegistroReal(page, frontendUrl) {
   const correo = `hu14-${randomUUID()}@example.test`;
-  await page.goto(`${baseReal}/registro`);
+  await page.goto(`${frontendUrl}/registro`);
   await page.getByLabel("Nombre", { exact: true }).fill("Cuenta ficticia HU-14");
   await page.getByLabel("Correo electrónico", { exact: true }).fill(correo);
   await page.getByLabel("Contraseña", { exact: true }).fill(passwordFicticia);
@@ -126,13 +127,13 @@ async function completarRegistroReal(page) {
   await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
   await expect(page.getByText("Tu cuenta se ha creado correctamente.", { exact: true })).toBeVisible();
 
-  await page.goto(`${baseReal}/login`);
+  await page.goto(`${frontendUrl}/login`);
   await page.getByLabel("Correo electrónico", { exact: true }).fill(correo);
   await page.getByLabel("Contraseña", { exact: true }).fill(passwordFicticia);
   await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/app", { timeout: 15_000 });
 
-  await page.goto(`${baseReal}/app/partidos/nuevo`);
+  await page.goto(`${frontendUrl}/app/partidos/nuevo`);
   await page.getByLabel("Equipo local", { exact: true }).fill("Club Aurora");
   await page.getByLabel("Equipo visitante", { exact: true }).fill("BM Litoral");
   await page.getByLabel("Fecha del partido", { exact: true }).fill("2026-03-10");
@@ -200,56 +201,65 @@ test("HU14-06 detalle, confirmación y cancelación mantienen foco y no envían 
 });
 
 test("HU14-07 eliminación real actualiza el listado y anuncia confirmación", async ({ page }) => {
-  await completarRegistroReal(page);
-  await page.getByRole("button", { name: "Eliminar partido", exact: true }).click();
-  const dialogo = page.getByRole("alertdialog");
-  await expect(dialogo).toBeVisible();
-  const eliminacion = page.waitForResponse((response) => response.request().method() === "DELETE"
-    && new URL(response.url()).pathname.startsWith(`${rutaPartidos}/`));
-  await dialogo.getByRole("button", { name: "Eliminar partido", exact: true }).click();
-  const respuesta = await eliminacion;
-  expect(respuesta.status()).toBe(204);
-  expect(await respuesta.text()).toBe("");
-  expect(respuesta.headers()["cache-control"]).toBe("no-store");
-  await page.waitForURL((url) => url.pathname === "/app/partidos", { timeout: 10_000 });
-  const confirmacion = page.getByRole("status").filter({ hasText: "El partido se eliminó correctamente." });
-  await expect(confirmacion).toBeVisible();
-  await expect(confirmacion).toHaveAttribute("aria-live", "polite");
-  await expect(page.getByText("Aún no tienes partidos", { exact: true })).toBeVisible();
+  const stack = await iniciarStackHu14();
+  try {
+    await completarRegistroReal(page, stack.url);
+    await page.getByRole("button", { name: "Eliminar partido", exact: true }).click();
+    const dialogo = page.getByRole("alertdialog");
+    await expect(dialogo).toBeVisible();
+    const eliminacion = page.waitForResponse((response) => response.request().method() === "DELETE"
+      && new URL(response.url()).pathname.startsWith(`${rutaPartidos}/`));
+    await dialogo.getByRole("button", { name: "Eliminar partido", exact: true }).click();
+    const respuesta = await eliminacion;
+    expect(respuesta.status()).toBe(204);
+    expect(await respuesta.text()).toBe("");
+    expect(respuesta.headers()["cache-control"]).toBe("no-store");
+    await page.waitForURL((url) => url.pathname === "/app/partidos", { timeout: 10_000 });
+    const confirmacion = page.getByRole("status").filter({ hasText: "El partido se eliminó correctamente." });
+    await expect(confirmacion).toBeVisible();
+    await expect(confirmacion).toHaveAttribute("aria-live", "polite");
+    await expect(page.getByText("Aún no tienes partidos", { exact: true })).toBeVisible();
+  } finally {
+    await stack.cerrar();
+  }
 });
 
 test("HU14-08 una doble confirmación pendiente genera un solo DELETE real", async ({ page }) => {
-  const detalleUrl = await completarRegistroReal(page);
-  const started = { resolve: null, promise: null };
-  started.promise = new Promise((resolve) => { started.resolve = resolve; });
-  let release;
-  const waitForRelease = new Promise((resolve) => { release = resolve; });
-  let deletes = 0;
-  await page.route("**/api/v1/partidos/*", async (route) => {
-    if (route.request().method() === "DELETE") {
-      deletes += 1;
-      started.resolve();
-      await waitForRelease;
-    }
-    await route.continue();
-  });
-  await page.goto(detalleUrl);
-  await page.getByRole("button", { name: "Eliminar partido", exact: true }).click();
-  const dialogo = page.getByRole("alertdialog");
-  await expect(dialogo).toBeVisible();
-  const botonConfirmar = dialogo.locator(".detalle-partido-eliminar");
-  const respuesta = page.waitForResponse((response) => response.request().method() === "DELETE");
-  await botonConfirmar.click();
-  await started.promise;
-  await expect(botonConfirmar).toBeDisabled();
-  await botonConfirmar.click({ force: true }).catch(() => undefined);
-  expect(deletes).toBe(1);
-  release();
-  expect((await respuesta).status()).toBe(204);
-  await page.waitForURL((url) => url.pathname === "/app/partidos", { timeout: 10_000 });
-  expect(deletes).toBe(1);
+  const stack = await iniciarStackHu14();
+  try {
+    const detalleUrl = await completarRegistroReal(page, stack.url);
+    const started = { resolve: null, promise: null };
+    started.promise = new Promise((resolve) => { started.resolve = resolve; });
+    let release;
+    const waitForRelease = new Promise((resolve) => { release = resolve; });
+    let deletes = 0;
+    await page.route("**/api/v1/partidos/*", async (route) => {
+      if (route.request().method() === "DELETE") {
+        deletes += 1;
+        started.resolve();
+        await waitForRelease;
+      }
+      await route.continue();
+    });
+    await page.goto(detalleUrl);
+    await page.getByRole("button", { name: "Eliminar partido", exact: true }).click();
+    const dialogo = page.getByRole("alertdialog");
+    await expect(dialogo).toBeVisible();
+    const botonConfirmar = dialogo.locator(".detalle-partido-eliminar");
+    const respuesta = page.waitForResponse((response) => response.request().method() === "DELETE");
+    await botonConfirmar.click();
+    await started.promise;
+    await expect(botonConfirmar).toBeDisabled();
+    await botonConfirmar.click({ force: true }).catch(() => undefined);
+    expect(deletes).toBe(1);
+    release();
+    expect((await respuesta).status()).toBe(204);
+    await page.waitForURL((url) => url.pathname === "/app/partidos", { timeout: 10_000 });
+    expect(deletes).toBe(1);
+  } finally {
+    await stack.cerrar();
+  }
 });
-
 test("HU14-09 comunica errores y reconciliación observada sin repetir DELETE", async ({ page }) => {
   const confirmado = estadoInicial();
   confirmado.eliminarHandler = (route) => respuestaJson(route, 403, { mensaje: "Seguridad" });
@@ -331,3 +341,5 @@ test("HU14-10 cierre de sesión oculta datos y descarta la respuesta DELETE obso
   await expect(page.getByRole("heading", { name: "Detalle del partido", exact: true })).toHaveCount(0);
   expect(state.eliminaciones).toHaveLength(1);
 });
+
+

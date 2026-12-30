@@ -107,6 +107,49 @@ function estadisticasPublicadasValidas(estadisticas) {
   ));
 }
 
+const periodosLanzamiento = new Set([
+  "primera_parte",
+  "segunda_parte",
+  "prorroga_1",
+  "prorroga_2",
+  "desempate_7m",
+]);
+
+function lanzamientosPublicadosValidos(lanzamientos) {
+  if (!Array.isArray(lanzamientos)) return false;
+  const identificadores = new Set();
+  return lanzamientos.every((lanzamiento) => {
+    if (!lanzamiento || typeof lanzamiento !== "object" || Array.isArray(lanzamiento)
+      || !objetoExacto(lanzamiento, ["id", "equipo", "periodo", "resultado", "estadoPosicion", "posicion"])
+      || typeof lanzamiento.id !== "string" || lanzamiento.id.length < 1 || lanzamiento.id.length > 100
+      || identificadores.has(lanzamiento.id)
+      || !["local", "visitante"].includes(lanzamiento.equipo)
+      || !periodosLanzamiento.has(lanzamiento.periodo)
+      || !["gol", "no_gol", "desconocido"].includes(lanzamiento.resultado)) return false;
+    identificadores.add(lanzamiento.id);
+    if (lanzamiento.estadoPosicion === "desconocida") return lanzamiento.posicion === null;
+    if (lanzamiento.estadoPosicion !== "conocida"
+      || !objetoExacto(lanzamiento.posicion, ["xMetros", "yMetros"])) return false;
+    const { xMetros, yMetros } = lanzamiento.posicion;
+    return Number.isFinite(xMetros) && xMetros >= 0 && xMetros <= 40
+      && Number.isFinite(yMetros) && yMetros >= 0 && yMetros <= 20;
+  });
+}
+
+function estadoLocalizaciones(analisis) {
+  if (analisis.schemaVersion === 1) return "sin_datos";
+  if (analisis.lanzamientos.length === 0) return "sin_lanzamientos";
+  if (analisis.lanzamientos.every((lanzamiento) => lanzamiento.estadoPosicion === "desconocida")) {
+    return "sin_coordenadas";
+  }
+  return "completo";
+}
+
+function conteosLanzamientosCoinciden(estadisticas, lanzamientos) {
+  return estadisticas.local.lanzamientos === lanzamientos.filter((lanzamiento) => lanzamiento.equipo === "local").length
+    && estadisticas.visitante.lanzamientos === lanzamientos.filter((lanzamiento) => lanzamiento.equipo === "visitante").length;
+}
+
 function validarDatosPartido(datos) {
   if (!datos || typeof datos !== "object" || Array.isArray(datos)) return null;
 
@@ -578,6 +621,87 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
           } catch {
             return respuesta.status(500).json({ mensaje: "No se pudo consultar el listado de partidos. Inténtalo de nuevo." });
           }
+        },
+      );
+
+      app.get(
+        "/api/v1/partidos/:idPartido/analisis-visualizacion",
+        (_peticion, respuesta, siguiente) => {
+          respuesta.set("Cache-Control", "no-store");
+          siguiente();
+        },
+        exigirSesion,
+        async (peticion, respuesta) => {
+          const tieneCuerpo = Number(peticion.get("Content-Length") ?? 0) > 0
+            || peticion.get("Transfer-Encoding") !== undefined
+            || peticion.body !== undefined;
+          if (Object.keys(peticion.query ?? {}).length > 0 || tieneCuerpo) {
+            return respuesta.status(400).json({ mensaje: "La consulta no admite parametros ni cuerpo." });
+          }
+
+          const { idPartido } = peticion.params;
+          if (!/^[a-f\d]{24}$/i.test(idPartido)) {
+            return respuesta.status(400).json({ mensaje: "El identificador del partido no es valido." });
+          }
+
+          try {
+            const idUsuario = respuesta.locals.idUsuario;
+            const partido = await partidos.buscarPartidoPorIdYUsuario(idPartido, idUsuario);
+            if (!partido) {
+              return respuesta.status(404).json({ mensaje: "No se encontro el partido solicitado." });
+            }
+
+            const analisis = await partidos.buscarRevisionParaVisualizacion(idPartido, idUsuario);
+            const base = {
+              partidoId: partido._id.toString(),
+              equipoLocal: partido.equipoLocal,
+              equipoVisitante: partido.equipoVisitante,
+            };
+            if (!analisis) {
+              return respuesta.status(200).json({
+                ...base,
+                estado: "sin_resultados",
+                estadisticas: null,
+                localizaciones: { estado: "sin_resultados", lanzamientos: null },
+              });
+            }
+
+            if (analisis.estado !== "completo"
+              || !Number.isSafeInteger(analisis.revision) || analisis.revision < 1
+              || ![1, 2].includes(analisis.schemaVersion)
+              || !estadisticasPublicadasValidas(analisis.estadisticas)
+              || (analisis.schemaVersion === 1 && analisis.lanzamientos !== undefined)
+              || (analisis.schemaVersion === 2 && (!lanzamientosPublicadosValidos(analisis.lanzamientos)
+                || !conteosLanzamientosCoinciden(analisis.estadisticas, analisis.lanzamientos)))) {
+              throw new Error("El documento de analisis publicado no es valido.");
+            }
+
+            const lanzamientos = analisis.schemaVersion === 2 ? analisis.lanzamientos : null;
+            return respuesta.status(200).json({
+              ...base,
+              estado: "completo",
+              revision: analisis.revision,
+              estadisticas: analisis.estadisticas,
+              localizaciones: {
+                estado: estadoLocalizaciones(analisis),
+                lanzamientos,
+                sistemaCoordenadas: {
+                  unidad: "m",
+                  origen: "esquina_gol_A_banda_A",
+                  ejeX: "gol_A_a_gol_B",
+                  ejeY: "banda_A_a_banda_opuesta",
+                  limites: { x: [0, 40], y: [0, 20] },
+                },
+              },
+            });
+          } catch {
+            return respuesta.status(500).json({ mensaje: "No se pudo consultar el analisis del partido. Intentalo de nuevo." });
+          }
+        },
+        (error, _peticion, respuesta, siguiente) => {
+          if (respuesta.headersSent) return siguiente(error);
+          respuesta.set("Cache-Control", "no-store");
+          return respuesta.status(500).json({ mensaje: "No se pudo consultar el analisis del partido. Intentalo de nuevo." });
         },
       );
 
