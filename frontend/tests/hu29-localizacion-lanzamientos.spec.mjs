@@ -43,6 +43,9 @@ async function open(page, scenario = "complete", options = {}) {
     }
     if (path === routePrefix && request.method() === "GET") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ partidos: [partido] }) });
     if (path === `${routePrefix}/${id}` && request.method() === "GET") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(partido) });
+    if (path === `${routePrefix}/${id}/cronologia` && request.method() === "GET") {
+      return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ mensaje: "La ruta de cronología se deriva al contrato legacy de HU-29." }) });
+    }
     if (path === `${routePrefix}/${id}/analisis-visualizacion` && request.method() === "GET") {
       if (options.block) await blocked;
       if (options.status && options.status !== 200) return route.fulfill({ status: options.status, contentType: "application/json", body: JSON.stringify({ mensaje: "Error sintético HU-29." }) });
@@ -116,6 +119,7 @@ test("HU29-F04 separa superpuestos con anclaje y conserva límites métricos rea
   expect(anchors).toHaveLength(4);
   expect(anchors.every(([x, y]) => x === 20 && y === 10)).toBe(true);
   await open(page, "limits");
+  await expect(page.locator(".estadisticas-partido-revision")).toHaveText("Revisión del análisis · versión 2");
   await expect(page.locator(".mapa-lanzamientos-punto")).toHaveCount(2);
   const labels = await page.locator(".mapa-lanzamientos-punto").evaluateAll((items) => items.map((item) => item.getAttribute("aria-label")));
   expect(labels.some((label) => label.includes("0 metros de gol A y 0 metros de banda A"))).toBe(true);

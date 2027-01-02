@@ -150,6 +150,65 @@ function conteosLanzamientosCoinciden(estadisticas, lanzamientos) {
     && estadisticas.visitante.lanzamientos === lanzamientos.filter((lanzamiento) => lanzamiento.equipo === "visitante").length;
 }
 
+const clavesEventoCronologia = ["id", "tipo", "equipo", "periodo", "tiempoVideoMs", "tiempoPartidoMs"];
+
+function eventosCronologiaPublicadosValidos(eventos, estadisticas) {
+  if (!Array.isArray(eventos)) return false;
+  const identificadores = new Set();
+  const conteos = {
+    local: { lanzamientos: 0, golesDetectados: 0, pases: 0 },
+    visitante: { lanzamientos: 0, golesDetectados: 0, pases: 0 },
+  };
+
+  for (const evento of eventos) {
+    if (!evento || typeof evento !== "object" || Array.isArray(evento)
+      || typeof evento.id !== "string" || evento.id.length < 1 || evento.id.length > 100
+      || identificadores.has(evento.id)
+      || !["lanzamiento", "pase"].includes(evento.tipo)
+      || !["local", "visitante"].includes(evento.equipo)
+      || !periodosLanzamiento.has(evento.periodo)
+      || (evento.tiempoVideoMs !== null && (!Number.isSafeInteger(evento.tiempoVideoMs) || evento.tiempoVideoMs < 0))
+      || (evento.tiempoPartidoMs !== null && (!Number.isSafeInteger(evento.tiempoPartidoMs) || evento.tiempoPartidoMs < 0))) return false;
+    identificadores.add(evento.id);
+
+    const claves = evento.tipo === "lanzamiento"
+      ? [...clavesEventoCronologia, "resultado", "estadoPosicion", "posicion"]
+      : clavesEventoCronologia;
+    if (!objetoExacto(evento, claves)) return false;
+    if (evento.tipo === "lanzamiento") {
+      if (!["gol", "no_gol", "desconocido"].includes(evento.resultado)) return false;
+      const sinPosicion = evento.estadoPosicion === "desconocida" && evento.posicion === null;
+      const posicionValida = evento.estadoPosicion === "conocida"
+        && objetoExacto(evento.posicion, ["xMetros", "yMetros"])
+        && Number.isFinite(evento.posicion.xMetros) && evento.posicion.xMetros >= 0 && evento.posicion.xMetros <= 40
+        && Number.isFinite(evento.posicion.yMetros) && evento.posicion.yMetros >= 0 && evento.posicion.yMetros <= 20;
+      if (!sinPosicion && !posicionValida) return false;
+      conteos[evento.equipo].lanzamientos += 1;
+      if (evento.resultado === "gol") conteos[evento.equipo].golesDetectados += 1;
+    } else {
+      conteos[evento.equipo].pases += 1;
+    }
+  }
+
+  return ["local", "visitante"].every((equipo) => (
+    conteos[equipo].lanzamientos === estadisticas[equipo].lanzamientos
+      && conteos[equipo].golesDetectados === estadisticas[equipo].golesDetectados
+      && conteos[equipo].pases === estadisticas[equipo].pases
+  ));
+}
+
+function ordenarEventosCronologia(eventos) {
+  const compararIds = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return [...eventos].sort((a, b) => {
+    if (a.tiempoVideoMs === null || a.tiempoVideoMs === undefined) {
+      if (b.tiempoVideoMs !== null && b.tiempoVideoMs !== undefined) return 1;
+      return compararIds(a.id, b.id);
+    }
+    if (b.tiempoVideoMs === null || b.tiempoVideoMs === undefined) return -1;
+    return a.tiempoVideoMs - b.tiempoVideoMs || compararIds(a.id, b.id);
+  });
+}
+
 function validarDatosPartido(datos) {
   if (!datos || typeof datos !== "object" || Array.isArray(datos)) return null;
 
@@ -668,22 +727,44 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
 
             if (analisis.estado !== "completo"
               || !Number.isSafeInteger(analisis.revision) || analisis.revision < 1
-              || ![1, 2].includes(analisis.schemaVersion)
+              || ![1, 2, 3].includes(analisis.schemaVersion)
               || !estadisticasPublicadasValidas(analisis.estadisticas)
               || (analisis.schemaVersion === 1 && analisis.lanzamientos !== undefined)
               || (analisis.schemaVersion === 2 && (!lanzamientosPublicadosValidos(analisis.lanzamientos)
-                || !conteosLanzamientosCoinciden(analisis.estadisticas, analisis.lanzamientos)))) {
+                || !conteosLanzamientosCoinciden(analisis.estadisticas, analisis.lanzamientos)))
+              || (analisis.schemaVersion === 3 && (!eventosCronologiaPublicadosValidos(analisis.eventos, analisis.estadisticas)
+                || analisis.lanzamientos !== undefined))) {
               throw new Error("El documento de analisis publicado no es valido.");
             }
 
-            const lanzamientos = analisis.schemaVersion === 2 ? analisis.lanzamientos : null;
+            const lanzamientos = analisis.schemaVersion === 2
+              ? analisis.lanzamientos
+              : analisis.schemaVersion === 3
+                ? analisis.eventos.filter((evento) => evento.tipo === "lanzamiento").map((evento) => ({
+                  id: evento.id,
+                  equipo: evento.equipo,
+                  periodo: evento.periodo,
+                  resultado: evento.resultado,
+                  estadoPosicion: evento.estadoPosicion,
+                  posicion: evento.posicion,
+                }))
+                : null;
+            const analisisLocalizaciones = analisis.schemaVersion === 3
+              ? { schemaVersion: 3, lanzamientos }
+              : analisis;
             return respuesta.status(200).json({
               ...base,
               estado: "completo",
               revision: analisis.revision,
               estadisticas: analisis.estadisticas,
               localizaciones: {
-                estado: estadoLocalizaciones(analisis),
+                estado: analisis.schemaVersion === 3
+                  ? lanzamientos.length === 0
+                    ? "sin_lanzamientos"
+                    : lanzamientos.every((evento) => evento.estadoPosicion === "desconocida")
+                      ? "sin_coordenadas"
+                      : "completo"
+                  : estadoLocalizaciones(analisisLocalizaciones),
                 lanzamientos,
                 sistemaCoordenadas: {
                   unidad: "m",
@@ -702,6 +783,96 @@ export function crearApp({ crearUsuario, autenticacion, partidos }) {
           if (respuesta.headersSent) return siguiente(error);
           respuesta.set("Cache-Control", "no-store");
           return respuesta.status(500).json({ mensaje: "No se pudo consultar el analisis del partido. Intentalo de nuevo." });
+        },
+      );
+
+      app.get(
+        "/api/v1/partidos/:idPartido/cronologia",
+        (_peticion, respuesta, siguiente) => {
+          respuesta.set("Cache-Control", "no-store");
+          siguiente();
+        },
+        exigirSesion,
+        async (peticion, respuesta) => {
+          const tieneCuerpo = Number(peticion.get("Content-Length") ?? 0) > 0
+            || peticion.get("Transfer-Encoding") !== undefined
+            || peticion.body !== undefined;
+          if (Object.keys(peticion.query ?? {}).length > 0 || tieneCuerpo) {
+            return respuesta.status(400).json({ mensaje: "La consulta no admite parametros ni cuerpo." });
+          }
+          const { idPartido } = peticion.params;
+          if (!/^[a-f\d]{24}$/i.test(idPartido)) {
+            return respuesta.status(400).json({ mensaje: "El identificador del partido no es valido." });
+          }
+
+          try {
+            const idUsuario = respuesta.locals.idUsuario;
+            const partido = await partidos.buscarPartidoPorIdYUsuario(idPartido, idUsuario);
+            if (!partido) return respuesta.status(404).json({ mensaje: "No se encontro el partido solicitado." });
+            const base = {
+              partidoId: partido._id.toString(),
+              equipoLocal: partido.equipoLocal,
+              equipoVisitante: partido.equipoVisitante,
+            };
+            const analisis = await partidos.buscarRevisionParaCronologia(idPartido, idUsuario);
+            if (!analisis) {
+              return respuesta.status(200).json({
+                ...base,
+                estado: "sin_resultados",
+                estadisticas: null,
+                cronologia: { estado: "sin_resultados", eventos: null },
+              });
+            }
+            if (analisis.estado !== "completo" || !Number.isSafeInteger(analisis.revision) || analisis.revision < 1
+              || ![1, 2, 3].includes(analisis.schemaVersion) || !estadisticasPublicadasValidas(analisis.estadisticas)) {
+              throw new Error("El documento de analisis publicado no es valido.");
+            }
+
+            let eventos;
+            let estadoCronologia;
+            if (analisis.schemaVersion === 1) {
+              if (analisis.lanzamientos !== undefined || analisis.eventos !== undefined) throw new Error("Revision antigua invalida.");
+              eventos = null;
+              estadoCronologia = "sin_eventos_individuales";
+            } else if (analisis.schemaVersion === 2) {
+              if (!lanzamientosPublicadosValidos(analisis.lanzamientos)
+                || !conteosLanzamientosCoinciden(analisis.estadisticas, analisis.lanzamientos)
+                || analisis.eventos !== undefined) throw new Error("Revision antigua invalida.");
+              eventos = ordenarEventosCronologia(analisis.lanzamientos.map((lanzamiento) => ({
+                ...lanzamiento,
+                tipo: "lanzamiento",
+                tiempoVideoMs: null,
+                tiempoPartidoMs: null,
+              })));
+              estadoCronologia = eventos.length === 0 ? "sin_eventos" : "sin_referencias_temporales";
+            } else {
+              if (analisis.lanzamientos !== undefined || !eventosCronologiaPublicadosValidos(analisis.eventos, analisis.estadisticas)) {
+                throw new Error("Revision schema 3 invalida.");
+              }
+              eventos = ordenarEventosCronologia(analisis.eventos);
+              estadoCronologia = eventos.length === 0
+                ? "sin_eventos"
+                : eventos.some((evento) => evento.tiempoVideoMs !== null)
+                  ? "disponible"
+                  : "sin_referencias_temporales";
+            }
+
+            return respuesta.status(200).json({
+              ...base,
+              estado: "completo",
+              revision: analisis.revision,
+              schemaVersion: analisis.schemaVersion,
+              estadisticas: analisis.estadisticas,
+              cronologia: { estado: estadoCronologia, eventos },
+            });
+          } catch {
+            return respuesta.status(500).json({ mensaje: "No se pudo consultar la cronologia del partido. Intentalo de nuevo." });
+          }
+        },
+        (error, _peticion, respuesta, siguiente) => {
+          if (respuesta.headersSent) return siguiente(error);
+          respuesta.set("Cache-Control", "no-store");
+          return respuesta.status(500).json({ mensaje: "No se pudo consultar la cronologia del partido. Intentalo de nuevo." });
         },
       );
 

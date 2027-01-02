@@ -125,6 +125,10 @@ async function routeApi(page, state) {
         : reply(route, 200, { usuario: { id: "cuenta-hu27-sintetica", rol: "USER" } });
     }
     if (path === rutaPartidos && request.method() === "GET") return reply(route, 200, { partidos: [partidoA] });
+    const chronologyMatch = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})/cronologia$`).exec(path);
+    if (chronologyMatch && request.method() === "GET") {
+      return reply(route, 404, { mensaje: "La ruta de cronología no está disponible en esta fixture HU-27." });
+    }
     const statisticsMatch = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})/analisis-visualizacion$`).exec(path);
     if (statisticsMatch && request.method() === "GET") {
       const id = statisticsMatch[1];

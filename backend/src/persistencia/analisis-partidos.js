@@ -41,6 +41,28 @@ export async function conectarAnalisisPartidos(base) {
             estado: 1,
             estadisticas: 1,
             lanzamientos: 1,
+            eventos: 1,
+          },
+          sort: { revision: -1 },
+        },
+      );
+    },
+    buscarRevisionParaCronologia(idPartido, idUsuario) {
+      return analisis.findOne(
+        {
+          partidoId: new ObjectId(idPartido),
+          idUsuario,
+          estado: "completo",
+        },
+        {
+          projection: {
+            _id: 0,
+            revision: 1,
+            schemaVersion: 1,
+            estado: 1,
+            estadisticas: 1,
+            lanzamientos: 1,
+            eventos: 1,
           },
           sort: { revision: -1 },
         },
