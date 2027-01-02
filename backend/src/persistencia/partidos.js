@@ -77,6 +77,10 @@ export async function conectarPartidos(base, coordinacion = {}) {
       const analisisPartidos = await obtenerAnalisisPartidos();
       return analisisPartidos.buscarRevisionParaVisualizacion(idPartido, idUsuario);
     },
+    async buscarRevisionParaCronologia(idPartido, idUsuario) {
+      const analisisPartidos = await obtenerAnalisisPartidos();
+      return analisisPartidos.buscarRevisionParaCronologia(idPartido, idUsuario);
+    },
     actualizarPartidoPorIdYUsuario(idPartido, idUsuario, datos) {
       const $set = {
         equipoLocal: datos.equipoLocal,

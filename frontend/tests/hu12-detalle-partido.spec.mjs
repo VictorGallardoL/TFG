@@ -46,6 +46,9 @@ async function routeApi(page, state) {
       return state.sessionHandler ? state.sessionHandler(route, state) : reply(route, 200, { usuario: { id: state.account, rol: "USER" } });
     }
     if (path === rutaLista && request.method() === "GET") return reply(route, 200, { partidos: [partidoA] });
+    if (/^\/api\/v1\/partidos\/[a-f\d]{24}\/cronologia$/i.test(path) && request.method() === "GET") {
+      return reply(route, 404, { mensaje: "La ruta de cronología no está disponible en esta fixture HU-12." });
+    }
     const estadisticasMatch = new RegExp(`^${rutaLista}/([a-f\\d]{24})/analisis-visualizacion$`, "i").exec(path);
     if (estadisticasMatch && request.method() === "GET") {
       const id = estadisticasMatch[1];
@@ -248,6 +251,9 @@ test("HU12-E10 StrictMode cancela montaje normal sin aviso falso de timeout", as
     window.__hu12DetallePendiente = [];
     window.fetch = (input, init = {}) => {
       const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+      if (path.endsWith("/cronologia")) {
+        return Promise.resolve(new Response(JSON.stringify({ mensaje: "Ruta de cronología no simulada en esta fixture HU-12." }), { status: 404, headers: { "Content-Type": "application/json" } }));
+      }
       if (path.endsWith("/analisis-visualizacion")) {
         const id = path.split("/").at(-2);
         return Promise.resolve(new Response(JSON.stringify({ partidoId: id, equipoLocal: party.equipoLocal, equipoVisitante: party.equipoVisitante, estado: "sin_resultados", estadisticas: null, localizaciones: { estado: "sin_resultados", lanzamientos: null } }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }));
@@ -291,6 +297,9 @@ test("HU12-E11 timeout cubre fetch pendiente y lectura JSON pendiente", async ({
     window.__detailPending = [];
     window.fetch = (input, init = {}) => {
       const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+      if (path.endsWith("/cronologia")) {
+        return Promise.resolve(new Response(JSON.stringify({ mensaje: "Ruta de cronología no simulada en esta fixture HU-12." }), { status: 404, headers: { "Content-Type": "application/json" } }));
+      }
       if (path.endsWith("/analisis-visualizacion")) {
         const id = path.split("/").at(-2);
         return Promise.resolve(new Response(JSON.stringify({ partidoId: id, equipoLocal: ficha.equipoLocal, equipoVisitante: ficha.equipoVisitante, estado: "sin_resultados", estadisticas: null, localizaciones: { estado: "sin_resultados", lanzamientos: null } }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }));

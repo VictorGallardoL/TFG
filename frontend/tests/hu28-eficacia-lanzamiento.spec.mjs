@@ -26,6 +26,7 @@ const fixtures = new Map([
 
 let vite;
 let baseUrl;
+const llamadasApi = new WeakMap();
 
 function responder(route, status, body) {
   return route.fulfill({
@@ -49,12 +50,18 @@ function partido(id) {
 }
 
 async function prepararRutas(page) {
+  llamadasApi.set(page, { cronologia: 0, analisis: [] });
   await page.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin !== baseUrl) return route.abort("blockedbyclient");
     if (url.pathname === "/api/v1/auth/sesion" && request.method() === "GET") {
       return responder(route, 200, { usuario: { id: "cuenta-hu28-sintetica", rol: "USER" } });
+    }
+    const cronologia = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})/cronologia$`, "i").exec(url.pathname);
+    if (cronologia && request.method() === "GET") {
+      llamadasApi.get(page).cronologia += 1;
+      return responder(route, 404, { mensaje: "La ruta de cronología se deriva al contrato legacy de HU-28." });
     }
     const detalle = new RegExp(`^${rutaPartidos}/([a-f\\d]{24})$`, "i").exec(url.pathname);
     if (detalle && request.method() === "GET") return responder(route, 200, partido(detalle[1]));
@@ -63,6 +70,7 @@ async function prepararRutas(page) {
       const id = resumen[1];
       const fixture = fixtures.get(id);
       if (!fixture) return responder(route, 404, { mensaje: "Partido ficticio no disponible." });
+      llamadasApi.get(page).analisis.push({ id, status: 200 });
       const lanzamientos = ["local", "visitante"].flatMap((equipo) => Array.from(
         { length: fixture.estadisticas[equipo].lanzamientos },
         (_, indice) => ({
@@ -168,9 +176,23 @@ test("HU28-E04 marca cero lanzamientos con raya y nombre accesible, sin valores 
 });
 
 test("HU28-E05 rechaza goles detectados superiores a lanzamientos con un mensaje neutral", async ({ page }) => {
+  const actualHttpResponses = [];
+  const captureHttpResponse = (response) => {
+    const path = new URL(response.url()).pathname;
+    if (path === `${rutaPartidos}/${idIncoherente}/cronologia` || path === `${rutaPartidos}/${idIncoherente}/analisis-visualizacion`) {
+      actualHttpResponses.push({ path, status: response.status() });
+    }
+  };
+  page.on("response", captureHttpResponse);
   await abrirPartido(page, idIncoherente);
   const error = page.locator(".estadisticas-partido-error[role='alert']");
   await expect(error).toContainText("No se pudieron obtener estadísticas válidas para este partido.");
+  const llamadas = llamadasApi.get(page);
+  expect(llamadas.cronologia).toBeGreaterThan(0);
+  expect(llamadas.analisis).toContainEqual({ id: idIncoherente, status: 200 });
+  expect(actualHttpResponses).toContainEqual({ path: `${rutaPartidos}/${idIncoherente}/cronologia`, status: 404 });
+  expect(actualHttpResponses).toContainEqual({ path: `${rutaPartidos}/${idIncoherente}/analisis-visualizacion`, status: 200 });
+  page.off("response", captureHttpResponse);
   await expect(error).not.toContainText(/conexión|conexi[oó]n/i);
   await expect(page.locator(".estadisticas-partido-fila-eficacia, .estadisticas-partido-eficacia-barras")).toHaveCount(0);
 });

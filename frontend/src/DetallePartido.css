@@ -1307,6 +1307,880 @@
   line-height: 1.55;
 }
 
+.cronologia-partido {
+  margin-top: 30px;
+  padding-top: 24px;
+  border-top: 1px solid #e8edf2;
+}
+
+.cronologia-partido-encabezado {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.cronologia-partido-encabezado h3 {
+  margin: 0;
+  color: #182638;
+  font-size: clamp(19px, 2.4vw, 23px);
+}
+
+.cronologia-partido-encabezado p {
+  margin: 7px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cronologia-partido-revision {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid #cfe0ee;
+  border-radius: 999px;
+  background: #f1f7fb;
+  color: #315a77;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cronologia-partido-grafico {
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid #e1e8ee;
+  border-radius: 13px;
+  background: #f9fbfd;
+}
+
+.cronologia-partido-eje {
+  display: grid;
+  grid-template-columns: minmax(115px, 0.32fr) minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: center;
+}
+
+.cronologia-partido-carril {
+  display: contents;
+}
+
+.cronologia-partido-equipo {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  align-content: center;
+}
+
+.cronologia-partido-equipo > span {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.cronologia-partido-equipo strong {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.cronologia-partido-equipo-local strong {
+  color: #116db4;
+}
+
+.cronologia-partido-equipo-visitante strong {
+  color: #5b778f;
+}
+
+.cronologia-partido-pista {
+  position: relative;
+  min-width: 0;
+  margin: 4px 0;
+}
+
+.cronologia-partido-linea {
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 2px solid #cbd6df;
+}
+
+.cronologia-partido-carril-local .cronologia-partido-linea::before,
+.cronologia-partido-carril-visitante .cronologia-partido-linea::before {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #116db4;
+  content: "";
+}
+
+.cronologia-partido-carril-visitante .cronologia-partido-linea::before {
+  background: #5b778f;
+}
+
+.cronologia-partido-marca {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.cronologia-partido-marca-gol {
+  border: 2px solid #147a45;
+  background: #147a45;
+  color: #fff;
+  box-shadow: 0 2px 6px rgb(20 122 69 / 25%);
+}
+
+.cronologia-partido-marca-no_gol.cronologia-partido-marca-local {
+  border: 2px solid #116db4;
+  color: #116db4;
+}
+
+.cronologia-partido-marca-no_gol.cronologia-partido-marca-visitante {
+  border: 2px solid #5b778f;
+  color: #5b778f;
+}
+
+.cronologia-partido-marca-desconocido {
+  border: 2px dashed #8a6400;
+  background: #fff8e6;
+  color: #70500b;
+}
+
+.cronologia-partido-marca.simultanea {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px #f0ad32;
+}
+
+.cronologia-partido-marcas-eje {
+  position: relative;
+  grid-column: 2;
+  height: 8px;
+  margin-top: 5px;
+  border-top: 1px solid #98a8b7;
+}
+
+.cronologia-partido-marca-eje-inicio,
+.cronologia-partido-marca-eje-fin {
+  position: absolute;
+  top: -4px;
+  width: 1px;
+  height: 7px;
+  background: #64748b;
+}
+
+.cronologia-partido-marca-eje-inicio {
+  left: 0;
+}
+
+.cronologia-partido-marca-eje-fin {
+  right: 0;
+}
+
+.cronologia-partido-rango {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+  gap: 12px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.cronologia-partido-rango > span {
+  display: grid;
+  gap: 3px;
+}
+
+.cronologia-partido-rango > span:last-child {
+  text-align: right;
+}
+
+.cronologia-partido-rango time {
+  color: #26384a;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+
+.cronologia-partido-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin: 16px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid #e1e8ee;
+  color: #475569;
+  font-size: 12px;
+  list-style: none;
+}
+
+.cronologia-partido-leyenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cronologia-partido-leyenda-gol,
+.cronologia-partido-leyenda-no-gol,
+.cronologia-partido-leyenda-desconocido {
+  display: inline-grid;
+  width: 21px;
+  height: 21px;
+  place-items: center;
+}
+
+.cronologia-partido-leyenda-gol {
+  border-radius: 50%;
+  background: #147a45;
+  color: #fff;
+}
+
+.cronologia-partido-leyenda-no-gol {
+  color: #116db4;
+}
+
+.cronologia-partido-leyenda-desconocido {
+  color: #70500b;
+}
+
+.cronologia-partido-nota-eje {
+  margin: 10px 0 0;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.cronologia-partido-registro-encabezado {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 9px;
+}
+
+.cronologia-partido-registro-encabezado h4 {
+  margin: 0;
+  color: #26384a;
+  font-size: 15px;
+}
+
+.cronologia-partido-registro-encabezado > span {
+  color: #64748b;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cronologia-partido-registro {
+  max-height: min(42vh, 360px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #e1e8ee;
+  border-radius: 11px;
+  background: #fff;
+  scrollbar-gutter: stable;
+}
+
+.cronologia-partido-registro:focus-visible {
+  outline: 3px solid #116db4;
+  outline-offset: 3px;
+}
+
+.cronologia-partido-registro-lista {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cronologia-partido-registro-fila {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) minmax(115px, auto) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 13px;
+  border-bottom: 1px solid #edf1f4;
+}
+
+.cronologia-partido-registro-fila:last-child {
+  border-bottom: 0;
+}
+
+.cronologia-partido-registro-icono {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+}
+
+.cronologia-partido-registro-icono.es-gol {
+  border-radius: 50%;
+  background: #147a45;
+  color: #fff;
+}
+
+.cronologia-partido-registro-icono.sin-gol {
+  color: #116db4;
+}
+
+.cronologia-partido-registro-icono.resultado-desconocido {
+  color: #70500b;
+}
+
+.cronologia-partido-registro-icono.es-pase {
+  color: #5b778f;
+}
+
+.cronologia-partido-registro-detalle,
+.cronologia-partido-registro-tiempos {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cronologia-partido-registro-detalle strong {
+  color: #26384a;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.cronologia-partido-registro-detalle > span,
+.cronologia-partido-registro-tiempos {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.cronologia-partido-registro-tiempos {
+  color: #315a77;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.cronologia-partido-registro-tiempos time + time {
+  color: #64748b;
+  font-weight: 550;
+}
+
+.cronologia-partido-registro-equipo-local {
+  color: #116db4;
+  font-weight: 650;
+}
+
+.cronologia-partido-registro-equipo-visitante {
+  color: #5b778f;
+  font-weight: 650;
+}
+
+.cronologia-partido-registro-resultado {
+  justify-self: end;
+  padding: 3px 7px;
+  border-radius: 999px;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.cronologia-partido-registro-resultado.es-gol {
+  background: #e8f5ed;
+  color: #17643b;
+}
+
+.cronologia-partido-registro-resultado.desconocido {
+  background: #fff7e5;
+  color: #77540c;
+}
+
+.cronologia-partido-mensaje,
+.cronologia-partido-vacio,
+.cronologia-partido-aviso,
+.cronologia-partido-error {
+  padding: 14px 16px;
+  border-radius: 10px;
+  line-height: 1.5;
+}
+
+.cronologia-partido-mensaje {
+  margin: 0;
+  border: 1px solid #cfe0ee;
+  background: #f1f7fb;
+  color: #315a77;
+}
+
+.cronologia-partido-vacio {
+  border: 1px dashed #b9c9d6;
+  background: #f8fafc;
+  color: #26384a;
+}
+
+.cronologia-partido-aviso {
+  border: 1px solid #f0c36d;
+  background: #fff8e6;
+  color: #624610;
+}
+
+.cronologia-partido-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #f0c2c2;
+  background: #fff4f4;
+  color: #782929;
+}
+
+.cronologia-partido-error p {
+  margin: 0;
+}
+
+.cronologia-partido-error .partidos-boton {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 560px) {
+  .cronologia-partido-encabezado {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .cronologia-partido-revision {
+    align-self: flex-start;
+  }
+
+  .cronologia-partido-eje {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+
+  .cronologia-partido-equipo {
+    padding-top: 8px;
+  }
+
+  .cronologia-partido-marcas-eje,
+  .cronologia-partido-rango {
+    grid-column: 1;
+  }
+
+  .cronologia-partido-rango {
+    gap: 8px;
+    font-size: 10px;
+  }
+
+  .cronologia-partido-rango time {
+    font-size: 11px;
+  }
+
+  .cronologia-partido-registro-fila {
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 7px 8px;
+    padding: 10px;
+  }
+
+  .cronologia-partido-registro-tiempos,
+  .cronologia-partido-registro-resultado {
+    grid-column: 2;
+  }
+}
+
+/* HU-30: eje deportivo compartido y desplazable en pantallas estrechas. */
+.cronologia-partido-grafico {
+  min-width: 0;
+  max-width: 100%;
+  padding: 14px;
+  overflow: hidden;
+  border: 1px solid #e7edf2;
+  border-radius: 12px;
+  background: #fbfcfd;
+}
+
+.cronologia-partido-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-color: #9cabb8 #edf1f4;
+  scrollbar-width: thin;
+}
+
+.cronologia-partido-scroll:focus-visible {
+  outline: 3px solid #116db4;
+  outline-offset: 3px;
+}
+
+.cronologia-partido-canvas {
+  position: relative;
+  display: grid;
+  width: max(100%, 850px);
+  height: 196px;
+  grid-template-columns: minmax(82px, 150px) minmax(0, 1fr);
+  grid-template-rows: 1fr 44px 1fr;
+}
+
+.cronologia-partido-equipo {
+  z-index: 2;
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  gap: 4px;
+  padding: 4px 10px 4px 2px;
+}
+
+.cronologia-partido-equipo-local {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.cronologia-partido-equipo-visitante {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+.cronologia-partido-equipo > span {
+  color: #78889a;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.cronologia-partido-equipo strong {
+  overflow-wrap: anywhere;
+  color: #26384a;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.cronologia-partido-equipo-local strong {
+  color: #116db4;
+}
+
+.cronologia-partido-equipo-visitante strong {
+  color: #5b778f;
+}
+
+.cronologia-partido-pista-compartida {
+  position: relative;
+  min-width: 0;
+  margin: 0 63px;
+  grid-column: 2;
+  grid-row: 1 / 4;
+  background: linear-gradient(
+    to bottom,
+    rgb(17 109 180 / 6%) 0%,
+    rgb(17 109 180 / 6%) 38%,
+    #f6f8fa 38%,
+    #f6f8fa 62%,
+    rgb(91 119 143 / 7%) 62%,
+    rgb(91 119 143 / 7%) 100%
+  );
+}
+
+.cronologia-partido-zona {
+  display: none;
+}
+
+.cronologia-partido-eje-central {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  right: 0;
+  left: 0;
+  border-top: 2px solid #7f8e9c;
+}
+
+.cronologia-partido-tick {
+  position: absolute;
+  z-index: 1;
+  top: 25%;
+  bottom: 25%;
+  width: 1px;
+  border-left: 1px solid #e1e7ec;
+}
+
+.cronologia-partido-tick > span {
+  position: absolute;
+  top: calc(50% + 11px);
+  left: 50%;
+  padding: 2px 4px;
+  transform: translateX(-50%);
+  color: #516274;
+  background: #f6f8fa;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cronologia-partido-tick.inicio > span {
+  left: 0;
+  transform: none;
+}
+
+.cronologia-partido-tick.final > span {
+  left: 0;
+  transform: translateX(-100%);
+}
+
+.cronologia-partido-grupo {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  display: block;
+  cursor: help;
+  text-align: left;
+}
+
+.cronologia-partido-grupo:focus-visible {
+  z-index: 4;
+  border-radius: 12px;
+  outline: 2px solid #116db4;
+  outline-offset: 1px;
+}
+
+.cronologia-partido-rango-grupo {
+  position: absolute;
+  left: 50%;
+  height: 1px;
+  background: #8392a0;
+}
+
+.cronologia-partido-grupo-local .cronologia-partido-rango-grupo {
+  top: 42px;
+}
+
+.cronologia-partido-grupo-visitante .cronologia-partido-rango-grupo {
+  bottom: 42px;
+}
+
+.cronologia-partido-conector {
+  position: absolute;
+  left: 50%;
+  width: 1px;
+  background: #8392a0;
+}
+
+.cronologia-partido-grupo-local .cronologia-partido-conector {
+  top: 43px;
+  height: calc(50% - 43px);
+}
+
+.cronologia-partido-grupo-visitante .cronologia-partido-conector {
+  top: 50%;
+  bottom: 43px;
+}
+
+.cronologia-partido-marcador {
+  position: absolute;
+  left: 50%;
+  display: grid;
+  width: 29px;
+  height: 29px;
+  transform: translateX(-50%);
+  place-items: center;
+  border-radius: 50%;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.cronologia-partido-composicion {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  gap: 1px;
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.cronologia-partido-composicion > span {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.cronologia-partido-composicion-goles {
+  color: #17643b;
+}
+
+.cronologia-partido-composicion-sin-gol {
+  color: #116db4;
+}
+
+.cronologia-partido-grupo-visitante .cronologia-partido-composicion-sin-gol {
+  color: #5b778f;
+}
+
+.cronologia-partido-composicion-desconocidos {
+  color: #75530d;
+}
+
+.cronologia-partido-grupo-local .cronologia-partido-marcador {
+  top: 28px;
+}
+
+.cronologia-partido-grupo-visitante .cronologia-partido-marcador {
+  bottom: 28px;
+}
+
+.cronologia-partido-grupo-local.cronologia-partido-grupo-gol .cronologia-partido-marcador,
+.cronologia-partido-grupo-local.cronologia-partido-grupo-grupo-gol .cronologia-partido-marcador {
+  border: 0;
+  background: #116db4;
+  color: #fff;
+}
+
+.cronologia-partido-grupo-visitante.cronologia-partido-grupo-gol .cronologia-partido-marcador,
+.cronologia-partido-grupo-visitante.cronologia-partido-grupo-grupo-gol .cronologia-partido-marcador {
+  border: 0;
+  background: #5b778f;
+  color: #fff;
+}
+
+.cronologia-partido-grupo-local.cronologia-partido-grupo-grupo-no_gol .cronologia-partido-marcador {
+  border: 1.5px solid #116db4;
+  background: #fbfcfd;
+  color: #116db4;
+}
+
+.cronologia-partido-grupo-visitante.cronologia-partido-grupo-grupo-no_gol .cronologia-partido-marcador {
+  border: 1.5px solid #5b778f;
+  background: #fbfcfd;
+  color: #5b778f;
+}
+
+.cronologia-partido-grupo-local.cronologia-partido-grupo-no_gol .cronologia-partido-marcador {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid #116db4;
+  background: #fbfcfd;
+  color: #116db4;
+}
+
+.cronologia-partido-grupo-visitante.cronologia-partido-grupo-no_gol .cronologia-partido-marcador {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid #5b778f;
+  background: #fbfcfd;
+  color: #5b778f;
+}
+
+.cronologia-partido-grupo-desconocido .cronologia-partido-marcador,
+.cronologia-partido-grupo-local.cronologia-partido-grupo-grupo-desconocido .cronologia-partido-marcador,
+.cronologia-partido-grupo-visitante.cronologia-partido-grupo-grupo-desconocido .cronologia-partido-marcador {
+  border: 1px dashed #a17316;
+  background: #fff9eb;
+  color: #75530d;
+}
+
+.cronologia-partido-grupo-grupo-gol .cronologia-partido-marcador {
+  color: #fff;
+}
+
+.cronologia-partido-grupo.multiple .cronologia-partido-marcador {
+  width: 126px;
+  height: 24px;
+  border: 1px solid #d8e0e7;
+  border-radius: 999px;
+  background: #fff;
+  color: #26384a;
+}
+
+.cronologia-partido-leyenda {
+  gap: 8px 18px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid #e7edf2;
+  font-size: 11px;
+}
+
+.cronologia-partido-leyenda-gol {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #116db4 0 50%, #5b778f 50% 100%);
+}
+
+.cronologia-partido-leyenda-no-gol {
+  color: #116db4;
+}
+
+.cronologia-partido-leyenda-desconocido {
+  color: #8a6413;
+}
+
+.cronologia-partido-nota-eje {
+  margin-top: 7px;
+}
+
+.cronologia-partido-aviso-scroll {
+  margin: 6px 1px 0;
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.35;
+  text-align: right;
+}
+
+@media (max-width: 560px) {
+  .cronologia-partido-grafico {
+    padding: 9px;
+  }
+
+  .cronologia-partido-canvas {
+    width: 850px;
+    height: 196px;
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+  .cronologia-partido-equipo {
+    padding-right: 7px;
+  }
+
+  .cronologia-partido-pista-compartida {
+    margin-inline: 63px;
+  }
+
+  .cronologia-partido-equipo strong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .cronologia-partido-tick > span {
+    font-size: 10px;
+  }
+
+  .cronologia-partido-registro-fila {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+
+  .cronologia-partido-registro-tiempos {
+    grid-column: 2;
+  }
+
+  .cronologia-partido-registro-resultado {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+
 @media (max-width: 560px) {
   .detalle-partido-encabezado {
     align-items: stretch;
